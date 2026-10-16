@@ -112,13 +112,20 @@ pub fn outputs() -> Vec<Output> {
         .collect()
 }
 
-/// An idle built-in speaker can report no output streams, so this matches on
-/// name alone.
+/// Matches on name alone, preferring the device with output streams: a
+/// Bluetooth headset appears twice, as a microphone and as an output. An idle
+/// built-in speaker can report no streams, so it is still found as a fallback.
 pub fn find(name: &str) -> Option<Output> {
-    all_devices().into_iter().find_map(|id| {
-        let n = name_of(id)?;
-        (n == name).then_some(Output { id, name: n })
-    })
+    let mut matches: Vec<(AudioObjectID, String)> = all_devices()
+        .into_iter()
+        .filter_map(|id| name_of(id).map(|n| (id, n)))
+        .filter(|(_, n)| n == name)
+        .collect();
+    matches.sort_by_key(|(id, _)| !has_output_streams(*id));
+    matches
+        .into_iter()
+        .next()
+        .map(|(id, name)| Output { id, name })
 }
 
 pub fn device_names() -> Vec<String> {

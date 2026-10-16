@@ -79,6 +79,7 @@ fn write_original(path: &Path, name: &str) {
 #[cfg(target_os = "macos")]
 pub struct Route {
     original: Option<String>,
+    real: String,
     loopback_id: Option<u32>,
     loopback_volume: Vec<(u32, f32)>,
 }
@@ -110,6 +111,7 @@ impl Route {
         Ok((
             Route {
                 original: Some(original),
+                real: real.clone(),
                 loopback_id,
                 loopback_volume: Vec::new(),
             },
@@ -126,6 +128,20 @@ impl Route {
             route::set_default_output(id)?;
         }
         Ok(())
+    }
+
+    /// A Bluetooth or idle output only reports its streams once it is the
+    /// system default, so it is made the default before the engine opens it.
+    pub fn prepare(&self) {
+        use leungo_standalone::route;
+        let Some(real) = route::find(&self.real) else {
+            return;
+        };
+        if route::default_output().map(|d| d.id) != Some(real.id)
+            && route::set_default_output(real.id).is_ok()
+        {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
 
     /// BlackHole's volume bar mirrors the real output's volume. Its
@@ -233,6 +249,8 @@ impl Route {
     pub fn activate(&mut self) -> Result<()> {
         Ok(())
     }
+
+    pub fn prepare(&self) {}
 
     pub fn sync_volume(
         &mut self,

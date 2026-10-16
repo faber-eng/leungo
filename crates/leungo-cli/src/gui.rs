@@ -308,6 +308,9 @@ pub fn run_gui(cfg: Config, port: u16, open_browser: bool, quit_on_close: bool) 
 
     #[cfg(target_os = "linux")]
     let cfg_capture_source = cfg.capture.source.clone();
+    if let Some(r) = route.as_ref() {
+        r.prepare();
+    }
     let mut platform = crate::platform::setup(&mut cfg, stop.clone())?;
     if let Some(r) = route.as_mut() {
         r.activate()?;
