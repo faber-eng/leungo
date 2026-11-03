@@ -3,6 +3,14 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
+## v0.2.4
+
+- Bluetooth headphones start reliably. A Bluetooth headset shows up as both a
+  microphone and an output, and the output only reports its audio once it is
+  the system default. Leungo now picks the output side by name and makes your
+  chosen device the default before it starts, so it no longer opens the
+  wrong one or one that has not woken up.
+
 ## v0.2.3
 
 - A Linux AppImage. `Leungo-<version>-x86_64.AppImage` runs on any x86_64
