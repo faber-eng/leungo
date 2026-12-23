@@ -29,8 +29,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 target/appimage/Leungo-0.0.0-ci-x86_64.AppImage --version
 
   macos:
-    # macos-14 is Apple silicon, the same architecture as an M-series Mac.
-    runs-on: macos-14
+    # macos-15 is Apple silicon, the same architecture as an M-series Mac.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
