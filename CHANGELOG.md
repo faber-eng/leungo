@@ -3,6 +3,13 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
+## Unreleased
+
+- Leungo is a real Mac app. It has its own window, so Chrome or a browser tab
+  is no longer needed, plus a menu bar item to reopen it, switch Better sound
+  and quit. Closing the window now keeps your music processed; Quit Leungo
+  puts the sound output back.
+
 ## v0.2.4
 
 - Bluetooth headphones start reliably. A Bluetooth headset shows up as both a

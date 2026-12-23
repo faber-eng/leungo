@@ -514,6 +514,12 @@ biquads, with smoothed gain changes) and plays to the real output.
 - **Latency:** about `latency_ms = 60` ms.
 - **Restore:** the original output is restored on exit, and never restored
   to the loopback itself.
+- **App:** `Leungo.app` is `leungo-app`, a window on the dashboard and a menu
+  bar item. It runs the engine as a child (`leungo-bin gui
+  --quit-with-parent`), which keeps normal and realtime priorities. The
+  engine exits, restoring the output, when its stdin closes, so it does not
+  outlive an app that quit or crashed. Its log is
+  `~/Library/Logs/Leungo/leungo.log`.
 
 ### Windows
 

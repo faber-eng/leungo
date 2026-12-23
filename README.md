@@ -86,16 +86,20 @@ for your distribution and continues once it's there.
 1. Download `Leungo-<version>-macos-arm64.dmg` from the
    [Releases page](https://github.com/rizqyep/leungo/releases) and drag
    **Leungo** to Applications.
-2. The app isn't signed with an Apple Developer ID yet. The first time,
-   right-click **Leungo**, choose **Open**, then **Open** again.
+2. The app isn't signed with an Apple Developer ID yet. Open **Leungo**, and
+   when macOS refuses, go to **System Settings**, **Privacy & Security**,
+   scroll down and click **Open Anyway**. On macOS 14 or earlier,
+   right-click **Leungo** and choose **Open** instead.
 3. If Leungo asks for BlackHole, click **Install BlackHole 2ch** and enter
    your password.
 4. Allow the **Microphone** prompt. That's how Leungo hears what your Mac
    plays. Allow **Automation** too if you want track names from Spotify or
    Music.
 
-While Leungo runs, your Mac's sound goes through it to your headphones. When
-you close the window, the output goes back to how it was.
+While Leungo runs, your Mac's sound goes through it to your headphones.
+Closing the window leaves it running, with an item in the menu bar to reopen
+it or switch **Better sound** off. **Quit Leungo** puts the output back to how
+it was.
 
 ### Windows
 
@@ -203,6 +207,16 @@ cd leungo
 cargo build --release -p leungo-cli
 target/release/leungo gui
 ```
+
+On macOS, to build the app and its `.dmg` for your own machine:
+
+```sh
+packaging/macos/build-dmg.sh      # writes dist/Leungo-<version>-macos-arm64.dmg
+```
+
+Open the `.dmg` and drag **Leungo** to Applications. An app you built yourself
+opens without the Gatekeeper step. macOS asks for the Microphone permission
+again after each rebuild.
 
 ## Known limits
 
