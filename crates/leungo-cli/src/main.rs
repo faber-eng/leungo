@@ -41,6 +41,10 @@ enum Cmd {
         /// Quit when the dashboard window is closed.
         #[arg(long)]
         quit_on_close: bool,
+        /// Quit when stdin closes, so the engine never outlives the app
+        /// that started it.
+        #[arg(long, hide = true)]
+        quit_with_parent: bool,
     },
     /// Print the daemon status.
     Status,
@@ -114,7 +118,8 @@ fn dispatch(cli: Cli) -> Result<()> {
             port,
             no_open,
             quit_on_close,
-        } => gui(port, no_open, quit_on_close),
+            quit_with_parent,
+        } => gui(port, no_open, quit_on_close, quit_with_parent),
         Cmd::Status => status(),
         Cmd::MonitorMpris => monitor_mpris(),
         Cmd::Devices => platform::print_devices(),
@@ -282,12 +287,17 @@ fn detach() -> Result<()> {
     Ok(())
 }
 
-fn gui(port_arg: Option<u16>, no_open: bool, quit_on_close: bool) -> Result<()> {
+fn gui(
+    port_arg: Option<u16>,
+    no_open: bool,
+    quit_on_close: bool,
+    quit_with_parent: bool,
+) -> Result<()> {
     let mut cfg = paths::load_or_create_config()?;
     paths::apply_device_choice(&mut cfg);
     cfg.validate()?;
     let port = port_arg.unwrap_or(cfg.gui.port);
-    gui::run_gui(cfg, port, !no_open, quit_on_close)
+    gui::run_gui(cfg, port, !no_open, quit_on_close, quit_with_parent)
 }
 
 fn status() -> Result<()> {

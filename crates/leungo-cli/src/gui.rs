@@ -201,7 +201,27 @@ fn wait_for_setup(
     Ok(())
 }
 
-pub fn run_gui(cfg: Config, port: u16, open_browser: bool, quit_on_close: bool) -> Result<()> {
+/// Sets `stop` once stdin closes. The macOS app holds the other end of that
+/// pipe, so this covers a quit as well as a crash of the app, and the normal
+/// exit path then puts the sound output back.
+fn stop_when_stdin_closes(stop: Arc<AtomicBool>) -> Result<()> {
+    std::thread::Builder::new()
+        .name("ae-parent".into())
+        .spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            stop.store(true, Ordering::Relaxed);
+        })
+        .context("spawn parent watch thread")?;
+    Ok(())
+}
+
+pub fn run_gui(
+    cfg: Config,
+    port: u16,
+    open_browser: bool,
+    quit_on_close: bool,
+    quit_with_parent: bool,
+) -> Result<()> {
     cfg.validate()?;
     let gui_open = cfg.gui.open.clone();
     let mut cfg = cfg;
@@ -213,6 +233,9 @@ pub fn run_gui(cfg: Config, port: u16, open_browser: bool, quit_on_close: bool) 
         let stop2 = stop.clone();
         ctrlc::set_handler(move || stop2.store(true, Ordering::Relaxed))
             .context("install ctrl-c handler")?;
+    }
+    if quit_with_parent {
+        stop_when_stdin_closes(stop.clone())?;
     }
 
     cfg.standalone.input_device = crate::setup::sane_capture(&cfg.standalone.input_device);

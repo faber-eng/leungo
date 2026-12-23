@@ -8,3 +8,10 @@ description = "Starts the Leungo dashboard without a terminal window"
 [[bin]]
 name = "leungo-app"
 path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+leungo-core = { workspace = true }
+tao = "0.38"
+wry = "0.58"
+tray-icon = "0.29"
+png = "0.18"

@@ -29,8 +29,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 target/appimage/Leungo-0.0.0-ci-x86_64.AppImage --version
 
   macos:
-    # macos-14 is Apple silicon, the same architecture as an M-series Mac.
-    runs-on: macos-14
+    # macos-15 is Apple silicon, the same architecture as an M-series Mac.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -39,12 +39,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: cargo build --release -p leungo-cli
-      - name: Upload binary
+      - name: Build the DMG
+        run: packaging/macos/build-dmg.sh 0.0.0-ci target/dmg
+      - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
           name: leungo-macos-arm64
-          path: target/release/leungo
+          path: target/dmg/*
 
   windows:
     runs-on: windows-latest
