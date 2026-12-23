@@ -41,6 +41,7 @@ fn now_playing(metadata: &HashMap<String, Value>) -> NowPlaying {
         title: get("xesam:title"),
         artist: get("xesam:artist"),
         album: get("xesam:album"),
+        ..Default::default()
     }
 }
 

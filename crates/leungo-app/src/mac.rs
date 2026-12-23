@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::WindowBuilder;
+use tao::platform::macos::WindowBuilderExtMacOS;
+use tao::window::{Theme, WindowBuilder};
 use tray_icon::menu::accelerator::{Accelerator, Code, Modifiers};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIconBuilder};
@@ -273,7 +274,12 @@ pub fn run() {
 
     let window = WindowBuilder::new()
         .with_title("Leungo")
-        .with_inner_size(LogicalSize::new(980.0, 760.0))
+        .with_inner_size(LogicalSize::new(1160.0, 760.0))
+        // the title bar takes the page's background, so the two read as one
+        .with_theme(Some(Theme::Dark))
+        .with_background_color((13, 11, 22, 255))
+        .with_titlebar_transparent(true)
+        .with_title_hidden(true)
         .with_min_inner_size(LogicalSize::new(420.0, 480.0))
         .build(&event_loop)
         .unwrap_or_else(|e| fail(&format!("cannot open a window: {e}")));

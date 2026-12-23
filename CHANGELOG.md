@@ -5,6 +5,13 @@ has not been verified on all hardware; please report problems.
 
 ## Unreleased
 
+- A redesigned dashboard that fits one screen: a large now-playing title, a
+  sphere showing the live spectrum and what each EQ band is doing, and the
+  settings in Sound, Headphones and Output tabs.
+- Lyrics in the dashboard, following the song on macOS, with the chart one click
+  away. They come from LRCLIB, which is sent each song's title, artist, album
+  and length. Spotify album covers show in the middle of the sphere. Both can
+  be switched off in the Output tab.
 - Leungo is a real Mac app. It has its own window, so Chrome or a browser tab
   is no longer needed, plus a menu bar item to reopen it, switch Better sound
   and quit. Closing the window now keeps your music processed; Quit Leungo

@@ -17,6 +17,7 @@ pub fn track(app: &str, title: &str, artist: &str, album: &str) -> Option<(Strin
             title: title.to_string(),
             artist: artist.to_string(),
             album: album.to_string(),
+            ..Default::default()
         },
     ))
 }

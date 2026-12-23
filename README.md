@@ -158,11 +158,17 @@ headphones themselves yet (see the [roadmap](ROADMAP.md)).
 
 ## Privacy
 
-Audio is analyzed on your computer and never sent anywhere. The only network
-use is the headphone search: Leungo downloads the list of measured models
-from the [AutoEq](https://github.com/jaakkopasanen/AutoEq) project on GitHub
-(refreshed monthly), and the measurement files of the model you pick. GitHub
-sees those requests, including the model name.
+Audio is analyzed on your computer and never sent anywhere. Leungo uses the
+network for two things:
+
+- **Headphone search:** it downloads the list of measured models from the
+  [AutoEq](https://github.com/jaakkopasanen/AutoEq) project on GitHub
+  (refreshed monthly), and the measurement files of the model you pick. GitHub
+  sees those requests, including the model name.
+- **Lyrics and covers:** while the dashboard is open, it sends the title,
+  artist, album and length of each song to [LRCLIB](https://lrclib.net) to look
+  up lyrics, and on macOS it loads the album cover from Spotify's image server.
+  Switch this off with **Online lyrics and covers** in the Output tab.
 
 ## If something is wrong
 

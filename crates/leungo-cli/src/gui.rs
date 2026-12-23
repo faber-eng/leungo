@@ -80,6 +80,7 @@ pub struct GuiShared {
     pub capture_source: String,
     pub presence: Arc<Presence>,
     pub headphones: crate::headphones::Headphones,
+    pub lyrics: crate::lyrics::Lyrics,
 }
 
 pub struct SetupShared {
@@ -183,6 +184,7 @@ fn wait_for_setup(
         capture_source: String::new(),
         presence: presence.clone(),
         headphones: crate::headphones::Headphones::new(48_000.0),
+        lyrics: Default::default(),
     };
     let mut last_check = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
@@ -413,6 +415,7 @@ pub fn run_gui(
         capture_source,
         presence,
         headphones: crate::headphones::Headphones::new(fs),
+        lyrics: Default::default(),
     };
 
     println!("leungo GUI: {url}  (ctrl-c to stop)");
@@ -597,6 +600,17 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
             shared.presence.touch();
             let body = serde_json::to_vec(&state_json(shared)).unwrap_or_default();
             respond(&mut stream, 200, "application/json", &body);
+        }
+        ("GET", "/api/lyrics") => {
+            let body = serde_json::to_vec(&shared.lyrics.body()).unwrap_or_default();
+            respond(&mut stream, 200, "application/json", &body);
+        }
+        ("POST", "/api/online/on" | "/api/online/off") => {
+            if paths::save_online_extras(path.ends_with("/on")).is_ok() {
+                respond(&mut stream, 200, "application/json", b"{\"ok\":true}");
+            } else {
+                respond(&mut stream, 500, "text/plain", b"could not write");
+            }
         }
         ("GET", "/api/devices") => {
             let choices = crate::setup::choices(&shared.devices.0);
@@ -852,11 +866,22 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
     let status = shared.status.lock().unwrap().clone();
     let spectrum = shared.spectrum.lock().unwrap().clone();
     let spectrum: Vec<[f64; 2]> = spectrum.iter().map(|(f, db)| [*f, *db]).collect();
+    let online = paths::load_online_extras();
     let now_playing = shared
         .now_playing
         .as_ref()
         .and_then(|h| h.lock().ok().and_then(|n| n.clone()))
-        .map(|n| json!({ "title": n.title, "artist": n.artist, "album": n.album }));
+        .map(|n| {
+            json!({
+                "title": n.title,
+                "artist": n.artist,
+                "album": n.album,
+                "art": n.art_url.as_ref().filter(|_| online),
+                "playing": n.playing,
+                "position": n.position_now(),
+                "lyrics": shared.lyrics.track(&n, online),
+            })
+        });
     json!({
         "nowPlaying": now_playing,
         "tuning": status.tuning,
@@ -883,6 +908,7 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
         "page": page_id(),
         "playingTo": shared.active,
         "mode": paths::load_ui_mode(),
+        "online": online,
         "headphones": shared.headphones.state(),
     })
 }

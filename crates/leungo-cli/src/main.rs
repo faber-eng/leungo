@@ -6,6 +6,7 @@ use leungo_core::{Engine, Status, paths};
 use leungo_eq::BAND_FREQS;
 mod gui;
 mod headphones;
+mod lyrics;
 mod platform;
 mod routing;
 mod setup;

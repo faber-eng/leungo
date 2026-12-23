@@ -9,6 +9,7 @@
 use anyhow::Result;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 pub mod applescript;
 #[cfg(target_os = "linux")]
@@ -21,6 +22,26 @@ pub struct NowPlaying {
     pub title: String,
     pub artist: String,
     pub album: String,
+    /// Address of the cover image, from players that give one (Spotify).
+    pub art_url: Option<String>,
+    pub duration_s: Option<f64>,
+    /// Seconds into the song, and when that was read.
+    pub position: Option<(f64, Instant)>,
+    pub playing: bool,
+}
+
+impl NowPlaying {
+    /// Where the song is now, counted on from the last reading.
+    pub fn position_now(&self) -> Option<f64> {
+        let (at, read) = self.position?;
+        let now = at
+            + if self.playing {
+                read.elapsed().as_secs_f64()
+            } else {
+                0.0
+            };
+        Some(self.duration_s.map_or(now, |d| now.min(d)))
+    }
 }
 
 /// Shared with the UI; the monitor keeps it current.
