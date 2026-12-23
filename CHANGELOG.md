@@ -3,7 +3,7 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
-## Unreleased
+## v0.3.0
 
 - Leungo is a real Mac app. It has its own window, so Chrome or a browser tab
   is no longer needed, plus a menu bar item to reopen it, switch Better sound
