@@ -12,6 +12,9 @@ has not been verified on all hardware; please report problems.
   away. They come from LRCLIB, which is sent each song's title, artist, album
   and length. Spotify album covers show in the middle of the sphere. Both can
   be switched off in the Output tab.
+
+## v0.3.0
+
 - Leungo is a real Mac app. It has its own window, so Chrome or a browser tab
   is no longer needed, plus a menu bar item to reopen it, switch Better sound
   and quit. Closing the window now keeps your music processed; Quit Leungo
