@@ -35,8 +35,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>leungo</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Leungo analyses and equalises the sound your other apps play. It is processed on this Mac and never recorded or sent.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Leungo listens to the BlackHole loopback device to analyse and equalise your music.</string>
+  <string>On macOS before 14.2, Leungo listens to the BlackHole loopback device to analyse and equalise your music.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Leungo asks Spotify and Music which track is playing so it can re-analyse on song changes.</string>
 </dict>
@@ -62,14 +64,13 @@ Leungo is not signed with an Apple Developer ID, so macOS blocks the first launc
    Leungo.app and choose Open instead.
    (If it says the app is damaged, run in Terminal:
     xattr -dr com.apple.quarantine /Applications/Leungo.app )
-3. If Leungo asks for the BlackHole audio driver, click Install BlackHole 2ch,
-   enter your password, and restart your Mac if the installer asks.
-4. Allow the Microphone and Automation prompts, then play some music.
+3. Allow Leungo to record system audio, and Automation for track names,
+   when macOS asks. Then play some music.
+   (Before macOS 14.2, Leungo asks for the BlackHole audio driver instead:
+    click Install BlackHole 2ch and allow the Microphone prompt.)
 
-Leungo sets your Mac's sound output up by itself while it runs. Closing the
-window leaves it running in the menu bar; Quit Leungo puts the output back.
-If you ever have no sound after a crash, run this in Terminal and reopen Leungo:
-  /Applications/Leungo.app/Contents/MacOS/leungo-bin restore
+Closing the window leaves Leungo running in the menu bar. After Quit Leungo,
+your apps play directly again.
 
 Full guide: https://github.com/rizqyep/leungo#macos
 TXT
