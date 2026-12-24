@@ -78,6 +78,8 @@ pub struct GuiShared {
     /// Where the engine records from when the platform picks it itself
     /// (Linux). Empty when the user chooses devices.
     pub capture_source: String,
+    /// macOS: apps are playing but nothing reaches leungo.
+    pub unheard: AtomicBool,
     pub presence: Arc<Presence>,
     pub headphones: crate::headphones::Headphones,
     pub lyrics: crate::lyrics::Lyrics,
@@ -182,6 +184,7 @@ fn wait_for_setup(
         devices: (devices.0.to_string(), devices.1.to_string()),
         active: devices.1.to_string(),
         capture_source: String::new(),
+        unheard: AtomicBool::new(false),
         presence: presence.clone(),
         headphones: crate::headphones::Headphones::new(48_000.0),
         lyrics: Default::default(),
@@ -240,7 +243,9 @@ pub fn run_gui(
         stop_when_stdin_closes(stop.clone())?;
     }
 
-    cfg.standalone.input_device = crate::setup::sane_capture(&cfg.standalone.input_device);
+    let loopback = crate::setup::sane_capture(&cfg.standalone.input_device);
+    cfg.standalone.input_device = crate::setup::capture(&cfg);
+    let tapped = crate::setup::uses_tap(&cfg.standalone.input_device);
     let devices = (
         cfg.standalone.input_device.clone(),
         cfg.standalone.output_device.clone(),
@@ -319,11 +324,16 @@ pub fn run_gui(
         devices.1.clone()
     };
     let mut route = None;
-    if managed {
-        let (r, real) = crate::routing::Route::engage(&devices.0, &devices.1)?;
+    if tapped || managed {
+        let (r, real) = if tapped {
+            crate::routing::Route::for_tap(&loopback, &devices.1)?
+        } else {
+            let (r, real) = crate::routing::Route::engage(&devices.0, &devices.1)?;
+            (Some(r), real)
+        };
         active = real.clone();
         cfg.standalone.output_device = real;
-        route = Some(r);
+        route = r;
     } else if let Some(blocker) = crate::setup::blocker(&devices.0, &devices.1) {
         wait(blocker, &devices.1, &mut already_open)?;
     }
@@ -339,7 +349,7 @@ pub fn run_gui(
     let mut platform = crate::platform::setup(&mut cfg, stop.clone())?;
     if let Some(r) = route.as_mut() {
         r.activate()?;
-        if let Some(set) = platform.set_makeup_db.take() {
+        if !tapped && let Some(set) = platform.set_makeup_db.take() {
             r.sync_volume(&active, set, stop.clone());
         }
     }
@@ -364,6 +374,8 @@ pub fn run_gui(
         engine.set_track_events(rx);
     }
     let now_playing = platform.now_playing;
+    #[cfg(target_os = "macos")]
+    let tap = platform.tap;
 
     let engine_handle = std::thread::Builder::new()
         .name("ae-engine".into())
@@ -413,6 +425,7 @@ pub fn run_gui(
         devices,
         active,
         capture_source,
+        unheard: AtomicBool::new(false),
         presence,
         headphones: crate::headphones::Headphones::new(fs),
         lyrics: Default::default(),
@@ -433,10 +446,19 @@ pub fn run_gui(
         if last_health.elapsed() >= Duration::from_secs(2) {
             last_health = std::time::Instant::now();
             let lost = crate::setup::device_lost(&shared.devices.0, &shared.active);
-            let follows_default = cfg!(windows) || (managed && shared.devices.1.is_empty());
+            let follows_default =
+                cfg!(windows) || ((tapped || managed) && shared.devices.1.is_empty());
             let moved =
                 follows_default && crate::setup::default_moved(&shared.devices.0, &shared.active);
-            if lost || moved {
+            #[cfg(target_os = "macos")]
+            let stale = tap.stale.load(Ordering::Relaxed);
+            #[cfg(not(target_os = "macos"))]
+            let stale = false;
+            #[cfg(target_os = "macos")]
+            shared
+                .unheard
+                .store(tap.blocked.load(Ordering::Relaxed), Ordering::Relaxed);
+            if lost || moved || stale {
                 restart_soon();
             }
         }
@@ -623,6 +645,7 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
                 // Linux and Windows have nothing to choose: leungo listens
                 // to the system mix and the EQ runs on the system output.
                 "selectable": cfg!(target_os = "macos"),
+                "tap": crate::setup::uses_tap(&shared.devices.0),
                 "platform": std::env::consts::OS,
                 "captureSource": shared.capture_source,
             });
@@ -670,6 +693,12 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
                 respond(&mut stream, 200, "application/json", b"{\"ok\":true}");
             } else {
                 respond(&mut stream, 400, "text/plain", b"unknown mode");
+            }
+        }
+        ("POST", "/api/audio-permission") if cfg!(target_os = "macos") => {
+            match crate::setup::open_audio_permission() {
+                Ok(()) => respond(&mut stream, 200, "application/json", b"{\"ok\":true}"),
+                Err(e) => respond(&mut stream, 500, "text/plain", format!("{e:#}").as_bytes()),
             }
         }
         ("POST", "/api/setup/install") => match &shared.setup {
@@ -909,6 +938,7 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
         "playingTo": shared.active,
         "mode": paths::load_ui_mode(),
         "online": online,
+        "unheard": shared.unheard.load(Ordering::Relaxed),
         "headphones": shared.headphones.state(),
     })
 }

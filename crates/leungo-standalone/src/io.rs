@@ -1,5 +1,5 @@
-//! Device I/O through cpal: capture from the loopback device, play to the
-//! real output. All processing is in `bridge`; this module only moves
+//! Device I/O: capture from a process tap (macOS) or a loopback device, play
+//! to the real output. All processing is in `bridge`; this module only moves
 //! samples between the devices and the bridge thread.
 //!
 //! cpal streams are not `Send`, so one dedicated thread builds both streams,
@@ -20,6 +20,13 @@ use std::time::Duration;
 const MAX_QUEUE_FRAMES: usize = 48_000;
 
 const MAKEUP_RISE_DELAY_MS: usize = 150;
+
+/// The `input_device` that means every other app's sound, captured with a
+/// process tap instead of a loopback device.
+pub const SYSTEM_AUDIO: &str = "System audio";
+
+#[cfg(target_os = "macos")]
+use crate::tap::{Flags, Tap};
 
 pub struct Settings {
     /// Part of the loopback device's name, for example "BlackHole".
@@ -59,6 +66,8 @@ pub struct Running {
     pub output_rate: u32,
     pub input_name: String,
     pub output_name: String,
+    #[cfg(target_os = "macos")]
+    pub tap: Arc<Flags>,
     pub stop: Arc<AtomicBool>,
 }
 
@@ -69,6 +78,8 @@ struct Shared {
     primed: AtomicBool,
     bypass: AtomicBool,
     target: Mutex<EqOutput>,
+    #[cfg(target_os = "macos")]
+    tap: Arc<Flags>,
     stop: Arc<AtomicBool>,
 }
 
@@ -193,6 +204,12 @@ fn pick_output(host: &cpal::Host, wanted: &str, loopback: &str) -> Result<cpal::
     let d = host
         .default_output_device()
         .context("no default output device")?;
+    // left as the output by an older version or an unclean exit
+    let loopback = if loopback == SYSTEM_AUDIO {
+        "BlackHole"
+    } else {
+        loopback
+    };
     if contains_ci(&name_of(&d), loopback) {
         bail!(
             "the system output is the loopback device ({}), so playing to it would feed back. \
@@ -254,37 +271,71 @@ fn fill_output(sh: &Shared, data: &mut [f32], channels: usize, target_frames: us
     }
 }
 
-fn build_streams(
+/// Held only to keep the capture running.
+enum Input {
+    Device(#[allow(dead_code)] cpal::Stream),
+    #[cfg(target_os = "macos")]
+    Tap(Tap),
+}
+
+fn open_device_input(
+    host: &cpal::Host,
     s: &Settings,
     sh: &Arc<Shared>,
-) -> Result<((cpal::Stream, cpal::Stream), InitInfo, usize)> {
-    let host = cpal::default_host();
-    let input = pick_input(&host, &s.input_device)?;
-    let output = pick_output(&host, &s.output_device, &s.input_device)?;
-    let in_cfg = input.default_input_config().context("input config")?;
-    let out_cfg = output.default_output_config().context("output config")?;
-    if in_cfg.sample_format() != cpal::SampleFormat::F32
-        || out_cfg.sample_format() != cpal::SampleFormat::F32
-    {
+) -> Result<(Input, u32, String)> {
+    let input = pick_input(host, &s.input_device)?;
+    let cfg = input.default_input_config().context("input config")?;
+    if cfg.sample_format() != cpal::SampleFormat::F32 {
         bail!(
-            "unsupported sample format (input {:?}, output {:?}); only 32-bit float devices are supported",
-            in_cfg.sample_format(),
-            out_cfg.sample_format()
+            "unsupported input sample format {:?}; only 32-bit float devices are supported",
+            cfg.sample_format()
         );
     }
-    let (in_ch, out_ch) = (in_cfg.channels() as usize, out_cfg.channels() as usize);
-    let (in_rate, out_rate) = (in_cfg.sample_rate().0, out_cfg.sample_rate().0);
-    let target_frames = (out_rate as u64 * s.latency_ms as u64 / 1000) as usize;
-
-    let sh_in = sh.clone();
-    let in_stream = input
+    let channels = cfg.channels() as usize;
+    let sh = sh.clone();
+    let stream = input
         .build_input_stream(
-            &in_cfg.config(),
-            move |data: &[f32], _: &cpal::InputCallbackInfo| push_stereo(&sh_in, data, in_ch),
+            &cfg.config(),
+            move |data: &[f32], _: &cpal::InputCallbackInfo| push_stereo(&sh, data, channels),
             |e| tracing::error!("input stream: {e}"),
             None,
         )
         .context("open input stream")?;
+    stream.play().context("start input")?;
+    Ok((Input::Device(stream), cfg.sample_rate().0, name_of(&input)))
+}
+
+fn open_input(host: &cpal::Host, s: &Settings, sh: &Arc<Shared>) -> Result<(Input, u32, String)> {
+    #[cfg(target_os = "macos")]
+    if s.input_device == SYSTEM_AUDIO {
+        let sink = sh.clone();
+        let tap = Tap::start(
+            Box::new(move |data, channels| push_stereo(&sink, data, channels)),
+            sh.tap.clone(),
+        )?;
+        let rate = tap.rate() as u32;
+        return Ok((Input::Tap(tap), rate, SYSTEM_AUDIO.into()));
+    }
+    open_device_input(host, s, sh)
+}
+
+fn build_streams(
+    s: &Settings,
+    sh: &Arc<Shared>,
+) -> Result<((Input, cpal::Stream), InitInfo, usize)> {
+    let host = cpal::default_host();
+    let output = pick_output(&host, &s.output_device, &s.input_device)?;
+    let out_cfg = output.default_output_config().context("output config")?;
+    if out_cfg.sample_format() != cpal::SampleFormat::F32 {
+        bail!(
+            "unsupported output sample format {:?}; only 32-bit float devices are supported",
+            out_cfg.sample_format()
+        );
+    }
+    let out_ch = out_cfg.channels() as usize;
+    let out_rate = out_cfg.sample_rate().0;
+    let target_frames = (out_rate as u64 * s.latency_ms as u64 / 1000) as usize;
+
     let sh_out = sh.clone();
     let out_stream = output
         .build_output_stream(
@@ -296,25 +347,36 @@ fn build_streams(
             None,
         )
         .context("open output stream")?;
-    in_stream.play().context("start input")?;
     out_stream.play().context("start output")?;
+    // after the output: the tap has to recognise leungo to leave it out
+    let (input, in_rate, input_name) = open_input(&host, s, sh)?;
     Ok((
-        (in_stream, out_stream),
+        (input, out_stream),
         InitInfo {
             input_rate: in_rate,
             output_rate: out_rate,
-            input_name: name_of(&input),
+            input_name,
             output_name: name_of(&output),
         },
         target_frames,
     ))
 }
 
-fn bridge_loop(sh: &Shared, mut bridge: Bridge, mut makeup: MakeupGain, tx: Sender<Vec<f32>>) {
+fn bridge_loop(
+    sh: &Shared,
+    input: &mut Input,
+    mut bridge: Bridge,
+    mut makeup: MakeupGain,
+    tx: Sender<Vec<f32>>,
+) {
     let mut block: Vec<f32> = Vec::new();
     let mut produced: Vec<f32> = Vec::new();
     while !sh.stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(4));
+        #[cfg(target_os = "macos")]
+        if let Input::Tap(tap) = input {
+            tap.tend();
+        }
         block.clear();
         if let Ok(mut q) = sh.input.lock() {
             block.extend(q.drain(..));
@@ -329,6 +391,12 @@ fn bridge_loop(sh: &Shared, mut bridge: Bridge, mut makeup: MakeupGain, tx: Send
         // pre-EQ copy for the analysis
         if tx.send(block.clone()).is_err() {
             break;
+        }
+        #[cfg(target_os = "macos")]
+        if let Input::Tap(tap) = input
+            && !tap.take_over(&block)
+        {
+            continue;
         }
         let eq = if sh.bypass.load(Ordering::Relaxed) {
             EqOutput {
@@ -367,6 +435,8 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
             gains: vec![0.0; settings.freqs.len()],
             ..EqOutput::default()
         }),
+        #[cfg(target_os = "macos")]
+        tap: Arc::default(),
         stop: stop.clone(),
     });
     let (init_tx, init_rx) = channel::<std::result::Result<InitInfo, String>>();
@@ -375,7 +445,7 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
     std::thread::Builder::new()
         .name("leungo-audio".into())
         .spawn(move || match build_streams(&settings, &sh) {
-            Ok((streams, info, target_frames)) => {
+            Ok(((mut input, output), info, target_frames)) => {
                 let mut bridge = Bridge::new(
                     &settings.freqs,
                     settings.q,
@@ -387,8 +457,10 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
                 let makeup =
                     MakeupGain::new(info.input_rate as usize * MAKEUP_RISE_DELAY_MS / 1000);
                 let _ = init_tx.send(Ok(info));
-                bridge_loop(&sh, bridge, makeup, chunk_tx);
-                drop(streams);
+                bridge_loop(&sh, &mut input, bridge, makeup, chunk_tx);
+                // the apps' own sound comes back first
+                drop(input);
+                drop(output);
             }
             Err(e) => {
                 let _ = init_tx.send(Err(format!("{e:#}")));
@@ -401,6 +473,8 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
         .context("audio thread did not start")?
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(Running {
+        #[cfg(target_os = "macos")]
+        tap: shared.tap.clone(),
         makeup: Makeup {
             shared: shared.clone(),
         },

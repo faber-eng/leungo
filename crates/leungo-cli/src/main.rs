@@ -88,8 +88,8 @@ enum Cmd {
     Devices,
     /// Put the system output back after an unclean exit (macOS).
     Restore,
-    /// Check the audio prerequisites (EasyEffects on Linux, BlackHole on macOS,
-    /// Equalizer APO on Windows) and install BlackHole or Equalizer APO.
+    /// Check the audio prerequisites (EasyEffects on Linux, BlackHole on macOS
+    /// before 14.2, Equalizer APO on Windows) and install BlackHole or Equalizer APO.
     Setup,
     /// Print the config file path.
     ConfigPath,
@@ -150,6 +150,7 @@ fn dispatch(cli: Cli) -> Result<()> {
 fn run() -> Result<()> {
     let mut cfg = paths::load_or_create_config()?;
     paths::apply_device_choice(&mut cfg);
+    cfg.standalone.input_device = setup::capture(&cfg);
     cfg.validate()?;
     let status = Arc::new(Mutex::new(Status::default()));
     let stop = Arc::new(AtomicBool::new(false));
@@ -252,7 +253,13 @@ fn setup_cmd() -> Result<()> {
     }
     let mut cfg = paths::load_or_create_config()?;
     paths::apply_device_choice(&mut cfg);
-    let driver = cfg.standalone.input_device.clone();
+    let driver = setup::capture(&cfg);
+    if setup::uses_tap(&driver) {
+        println!("Nothing to install: leungo hears the other apps through macOS itself.");
+        println!("Allow it under System Settings > Privacy & Security, Screen & System Audio");
+        println!("Recording, when macOS asks.");
+        return Ok(());
+    }
     if setup::driver_present(&driver) {
         println!("{driver}: found.");
     } else if setup::is_blackhole(&driver) {

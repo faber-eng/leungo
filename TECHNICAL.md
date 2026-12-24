@@ -500,20 +500,43 @@ computer.
 
 ### macOS
 
-macOS has no system audio tap Leungo can use, so `leungo-standalone` does the
-whole job: the system output is pointed at the BlackHole loopback while
-Leungo runs, Leungo captures BlackHole, filters in process (the same
-biquads, with smoothed gain changes) and plays to the real output.
+`leungo-standalone` does the whole job: it captures what the other apps play,
+filters in process (the same biquads, with smoothed gain changes) and plays
+to the real output.
+
+On macOS 14.2 and later the capture is a Core Audio process tap
+(`AudioHardwareCreateProcessTap`), a stereo mix of every process but Leungo:
+
+- **Muting:** the apps' own sound is muted only while Leungo reads the tap,
+  so it comes back when Leungo stops or crashes. Without permission macOS
+  delivers silence instead of an error, so Leungo first listens without
+  muting and swaps in a muting tap at the first signal. If apps play and the
+  tap stays silent for 5 s, the dashboard points to the permission.
+- **Measured** on macOS 26.6.1 with a 1 kHz tone and a -12 dB band, recorded
+  at the output: 0.100 before, 0.025 while running, 0.100 after.
+- **Output:** the system output stays as it is. Only if you pick another
+  device in Leungo is it changed, and put back on quit.
+- **Upkeep:** a tap that stops delivering while apps play is reopened, and a
+  changed sample rate restarts the engine. The tap is read through a private
+  aggregate device that holds nothing else, so a Bluetooth headset's
+  microphone is never opened.
+
+Before 14.2, with `process_tap = false`, or if macOS refuses a tap, the
+system output is pointed at the BlackHole loopback while Leungo runs, and
+Leungo captures that:
 
 - **Capture list:** only virtual loopback devices are offered.
-- **Clocks:** the two devices run on separate clocks. A small controller
-  absorbs the drift with a resampler. It's unit-tested against simulated
-  drift; long sessions on real hardware are *unverified*.
 - **Volume:** BlackHole's volume follows the real output's, its attenuation
   is made up digitally, and volume keys are copied to the real device.
-- **Latency:** about `latency_ms = 60` ms.
 - **Restore:** the original output is restored on exit, and never restored
   to the loopback itself.
+
+For both:
+
+- **Clocks:** capture and output run on separate clocks. A small controller
+  absorbs the drift with a resampler. It's unit-tested against simulated
+  drift; long sessions on real hardware are *unverified*.
+- **Latency:** about `latency_ms = 60` ms.
 - **App:** `Leungo.app` is `leungo-app`, a window on the dashboard and a menu
   bar item. It runs the engine as a child (`leungo-bin gui
   --quit-with-parent`), which keeps normal and realtime priorities. The
@@ -587,6 +610,7 @@ port = 8431
 open = "app"               # app: its own window, browser: a tab, none
 
 [standalone]               # macOS only
+process_tap = true         # macOS 14.2+; off uses input_device
 input_device = "BlackHole"
 output_device = ""         # empty follows the system
 latency_ms = 60
@@ -635,6 +659,7 @@ local process can use it).
 | `POST /api/sound` | taste controls, device strength, drum attack |
 | `POST /api/headphones/search`, `/use`, `/clear` | find, apply or turn off a headphone profile (downloads run in a background job) |
 | `POST /api/mode/simple`, `/advanced` | dashboard mode |
+| `POST /api/audio-permission` | macOS: open the system audio page of System Settings |
 | `POST /api/setup/install` | download, verify and open the BlackHole (macOS) or Equalizer APO (Windows) installer |
 | `POST /api/setup/device-selector` | Windows: open Equalizer APO's Device Selector |
 | `POST /api/bye` | the window closed |
@@ -652,7 +677,7 @@ local process can use it).
 | `leungo-applier-ee` | EasyEffects preset writer |
 | `leungo-applier-apo` | Equalizer APO config writer, installation and device checks |
 | `leungo-players` | Track ids: MPRIS (Linux), AppleScript (macOS), system media controls (Windows) |
-| `leungo-standalone` | macOS audio: loopback capture, resampling, drift control, filter chain |
+| `leungo-standalone` | macOS audio: process tap or loopback capture, resampling, drift control, filter chain |
 | `leungo-cli` | The `leungo` binary, dashboard, setup flows |
 | `leungo-app` | Windows launcher: starts the dashboard without a console window, quitting with it |
 

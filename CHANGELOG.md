@@ -5,6 +5,10 @@ has not been verified on all hardware; please report problems.
 
 ## Unreleased
 
+- On macOS 14.2 and later, Leungo no longer needs the BlackHole driver or
+  changes your Mac's sound output. It asks to record system audio instead,
+  and if it ever crashes, your apps simply play directly again. Older macOS
+  versions keep using BlackHole.
 - A redesigned dashboard that fits one screen: a large now-playing title, a
   sphere showing the live spectrum and what each EQ band is doing, and the
   settings in Sound, Headphones and Output tabs.

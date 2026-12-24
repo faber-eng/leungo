@@ -177,6 +177,8 @@
   #setup h1 { font-size: 30px; line-height: 1.2; font-weight: 300; letter-spacing: -.02em; margin-bottom: 12px; }
   #setup p { color: var(--dim); }
   #setup ol { margin: 14px 0 20px; padding-left: 20px; color: var(--dim); }
+  .pages > #unheard { gap: 10px; margin: 0 0 20px; }
+  #unheard p { margin: 0; }
   #setup .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
   #setup select { flex: 1 1 220px; width: auto; }
   #setupEffects code { display: block; margin: 12px 0 16px; padding: 10px 12px; background: var(--fill);
@@ -319,6 +321,10 @@
         <button type="button" data-page="output" aria-pressed="false">Output</button>
       </div>
       <div class="pages">
+        <div id="unheard" role="status" hidden>
+          <p>Leungo hears nothing yet, so your music plays without it. If something is playing, allow Leungo under <b>System Audio Recording</b>.</p>
+          <button id="unheardOpen">Open System Settings</button>
+        </div>
         <div id="page-sound">
           <section class="simple-only" id="simpleStyle" aria-label="Sound style">
             <div class="styles" id="styleButtons"></div>
@@ -372,7 +378,7 @@
           <section class="devices" id="devices" aria-label="Audio devices" hidden>
     <h2 id="devTitle">Audio devices</h2>
     <div id="devChoose">
-      <div class="row"><label for="dev_in">Capture</label><select id="dev_in" disabled><option>Loading devices...</option></select></div>
+      <div class="row" id="devInRow"><label for="dev_in">Capture</label><select id="dev_in" disabled><option>Loading devices...</option></select></div>
       <div class="row"><label for="dev_out">Play to</label><select id="dev_out" disabled><option>Loading devices...</option></select></div>
       <p class="hint" id="devHint">Changing a device restarts the audio engine for a moment.</p>
     </div>
@@ -484,6 +490,10 @@ function setTuning(v) {
 $('adaptive').addEventListener('change', (e) => {
   state.bypassTouched = Date.now();
   fetch('/api/bypass/' + (e.target.checked ? 'off' : 'on'), { method: 'POST' }).catch(() => {});
+});
+
+$('unheardOpen').addEventListener('click', () => {
+  fetch('/api/audio-permission', { method: 'POST' }).catch(() => {});
 });
 
 $('online').addEventListener('change', (e) => {
@@ -626,6 +636,7 @@ async function refreshDevices() {
     }
     return;
   }
+  $('devInRow').hidden = !!dev.tap;
   fillSelect($('dev_in'), dev.inputs, dev.input, 'Choose an input');
   fillSelect($('dev_out'), dev.outputs, dev.output, 'Choose an output', true);
   fillSelect($('simple_out'), dev.outputs, dev.output, 'Choose an output', true);
@@ -806,6 +817,8 @@ function render() {
   $('simpleStatus').textContent = bypassed ? 'Better sound is off. Switch it on to hear the difference.'
     : '';
   if (Date.now() - state.bypassTouched > 1500) $('adaptive').checked = !bypassed;
+
+  $('unheard').hidden = !d.unheard;
 
   const np = d.nowPlaying;
   syncCover(np); syncLyrics(np);
