@@ -10,8 +10,9 @@ use crate::NowPlaying;
 /// Separates the fields in the script output (ASCII unit separator).
 pub const SEP: char = '\u{1f}';
 
-/// Parses `source<SEP>id<SEP>title<SEP>artist<SEP>album` into a track
-/// signature and display info. Returns `None` for empty or malformed output.
+/// Parses `source<SEP>id<SEP>title<SEP>artist<SEP>album`, optionally followed by
+/// `<SEP>state<SEP>position<SEP>duration<SEP>cover`, into a track signature and
+/// display info. Returns `None` for empty or malformed output.
 pub fn parse_output(out: &str) -> Option<(String, NowPlaying)> {
     let line = out.trim_end_matches(['\n', '\r']);
     if line.is_empty() {
@@ -23,6 +24,14 @@ pub fn parse_output(out: &str) -> Option<(String, NowPlaying)> {
     let title = it.next()?;
     let artist = it.next().unwrap_or("");
     let album = it.next().unwrap_or("");
+    let playing = it.next() == Some("playing");
+    // AppleScript writes numbers with the system's decimal mark
+    let mut number = || it.next()?.replace(',', ".").parse::<f64>().ok();
+    let (position, duration) = (number(), number());
+    let art_url = it
+        .next()
+        .filter(|u| is_spotify_image(u))
+        .map(str::to_string);
     if source.is_empty() || (id.is_empty() && title.is_empty()) {
         return None;
     }
@@ -37,19 +46,36 @@ pub fn parse_output(out: &str) -> Option<(String, NowPlaying)> {
             title: title.to_string(),
             artist: artist.to_string(),
             album: album.to_string(),
+            art_url,
+            // Spotify reports milliseconds, Music seconds
+            duration_s: duration.map(|d| if source == "spotify" { d / 1000.0 } else { d }),
+            position: position.map(|p| (p, std::time::Instant::now())),
+            playing,
+            from_browser: false,
         },
     ))
 }
 
+/// The page loads the cover itself, so only Spotify's own image servers pass.
+fn is_spotify_image(url: &str) -> bool {
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|r| r.split('/').next())
+        .unwrap_or("");
+    host.ends_with(".scdn.co") || host.ends_with(".spotifycdn.com")
+}
+
 /// The AppleScript for one app. `id_expr` is the AppleScript expression for
-/// a stable track id of `t`.
-pub fn script_for(app: &str, source: &str, id_expr: &str) -> String {
+/// a stable track id of `t`, `art_expr` the one for its cover address.
+pub fn script_for(app: &str, source: &str, id_expr: &str, art_expr: &str) -> String {
     format!(
         r##"set sep to (ASCII character 31)
 tell application "{app}"
   if player state is playing or player state is paused then
     set t to current track
-    return "{source}" & sep & ({id_expr}) & sep & (name of t) & sep & (artist of t) & sep & (album of t)
+    set s to "paused"
+    if player state is playing then set s to "playing"
+    return "{source}" & sep & ({id_expr}) & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & s & sep & (player position as text) & sep & ((duration of t) as text) & sep & ({art_expr})
   end if
 end tell
 return ""
@@ -79,11 +105,11 @@ mod imp {
         vec![
             Source {
                 process: "Spotify",
-                script: script_for("Spotify", "spotify", "id of t"),
+                script: script_for("Spotify", "spotify", "id of t", "artwork url of t"),
             },
             Source {
                 process: "Music",
-                script: script_for("Music", "music", "(database ID of t) as text"),
+                script: script_for("Music", "music", "(database ID of t) as text", "\"\""),
             },
         ]
     }
@@ -125,16 +151,22 @@ mod imp {
                 loop {
                     // first player that reports something wins
                     let found = srcs.iter().find_map(query);
-                    if let Some((sig, info)) = found
-                        && last.as_deref() != Some(sig.as_str())
-                    {
-                        last = Some(sig.clone());
+                    if let Some((sig, info)) = found {
                         if let Ok(mut n) = shared.lock() {
                             *n = Some(info);
                         }
-                        if tx.send(sig).is_err() {
-                            break;
+                        if last.as_deref() != Some(sig.as_str()) {
+                            last = Some(sig.clone());
+                            if tx.send(sig).is_err() {
+                                break;
+                            }
                         }
+                    } else if let Ok(mut n) = shared.lock()
+                        && let Some(n) = n.as_mut()
+                    {
+                        // the player quit: the last song stays, but stands still
+                        n.position = n.position_now().map(|p| (p, std::time::Instant::now()));
+                        n.playing = false;
                     }
                     std::thread::sleep(Duration::from_millis(1000));
                 }
@@ -169,6 +201,23 @@ mod tests {
     }
 
     #[test]
+    fn reads_position_length_and_cover() {
+        let read = |cover: &str| {
+            let out = line(&[
+                "spotify", "id", "T", "A", "B", "playing", "61,5", "200400", cover,
+            ]);
+            parse_output(&out).unwrap().1
+        };
+        let np = read("https://i.scdn.co/image/abc");
+        assert!(np.playing);
+        assert_eq!(np.position.unwrap().0, 61.5);
+        assert_eq!(np.duration_s, Some(200.4));
+        assert_eq!(np.art_url.as_deref(), Some("https://i.scdn.co/image/abc"));
+        assert_eq!(read("https://evil.example/i.scdn.co").art_url, None);
+        assert_eq!(read("http://i.scdn.co/image/abc").art_url, None);
+    }
+
+    #[test]
     fn missing_id_falls_back_to_title_and_album() {
         let out = line(&["music", "", "Song", "Artist", "Album"]);
         assert_eq!(parse_output(&out).unwrap().0, "music:Song|Album");
@@ -184,7 +233,7 @@ mod tests {
 
     #[test]
     fn script_names_the_app_and_never_launches_it() {
-        let s = script_for("Spotify", "spotify", "id of t");
+        let s = script_for("Spotify", "spotify", "id of t", "artwork url of t");
         assert!(s.contains("tell application \"Spotify\""));
         assert!(s.contains("player state is playing"));
         assert!(!s.contains('\\'), "no stray backslashes: {s}");

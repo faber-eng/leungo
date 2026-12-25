@@ -131,24 +131,61 @@ pub fn ui_path() -> PathBuf {
     config_path().with_file_name("ui.json")
 }
 
-pub fn load_ui_mode() -> String {
-    let mode = std::fs::read_to_string(ui_path())
+fn load_ui() -> serde_json::Value {
+    std::fs::read_to_string(ui_path())
         .ok()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        .and_then(|v| v["mode"].as_str().map(str::to_string));
-    match mode.as_deref() {
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// Whether the dashboard may fetch lyrics and covers. On unless switched off.
+pub fn load_online_extras() -> bool {
+    load_ui()["online"].as_bool().unwrap_or(true)
+}
+
+pub fn save_online_extras(on: bool) -> Result<()> {
+    save_ui("online", on.into())
+}
+
+pub fn load_ui_mode() -> String {
+    match load_ui()["mode"].as_str() {
         Some("advanced") => "advanced".into(),
         _ => "simple".into(),
     }
 }
 
 pub fn save_ui_mode(mode: &str) -> Result<()> {
+    save_ui("mode", mode.into())
+}
+
+/// Accent colors of the dashboard. The first one, from the logo, is the default.
+const ACCENTS: [&str; 5] = ["saffron", "violet", "sky", "mint", "rose"];
+
+fn known_accent(name: &str) -> Option<&'static str> {
+    ACCENTS.into_iter().find(|a| *a == name)
+}
+
+pub fn load_accent() -> &'static str {
+    load_ui()["accent"]
+        .as_str()
+        .and_then(known_accent)
+        .unwrap_or(ACCENTS[0])
+}
+
+pub fn save_accent(name: &str) -> Result<()> {
+    let accent = known_accent(name).with_context(|| format!("unknown accent {name}"))?;
+    save_ui("accent", accent.into())
+}
+
+fn save_ui(key: &str, value: serde_json::Value) -> Result<()> {
+    let mut ui = load_ui();
+    ui[key] = value;
     let path = ui_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
-    std::fs::write(&path, serde_json::json!({ "mode": mode }).to_string())
-        .with_context(|| format!("write {}", path.display()))
+    std::fs::write(&path, ui.to_string()).with_context(|| format!("write {}", path.display()))
 }
 
 /// The output to put back when leungo stops; survives a crash.
@@ -192,6 +229,13 @@ mod tests {
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");
         apply_choice_json(&mut cfg, "not json");
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");
+    }
+
+    #[test]
+    fn only_listed_accents_are_accepted() {
+        assert_eq!(known_accent("violet"), Some("violet"));
+        assert_eq!(known_accent("red;}"), None);
+        assert!(save_accent("nope").is_err());
     }
 
     fn tmp(name: &str) -> PathBuf {

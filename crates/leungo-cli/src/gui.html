@@ -7,241 +7,270 @@
 <title>leungo</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23141614'/%3E%3Cg transform='translate(50 50) scale(0.72) translate(-58 -48.75)'%3E%3Cpath d='M30 14L30 60C30 74 38 80 48 78C58 76 60 60 70 58C78 56 82 62 86 64' fill='none' stroke='%23F6F7F2' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='48' cy='78' r='7.5' fill='%23E39A2C' stroke='%23141614' stroke-width='3'/%3E%3Ccircle cx='70' cy='58' r='7.5' fill='%23E39A2C' stroke='%23141614' stroke-width='3'/%3E%3C/g%3E%3C/svg%3E">
 <style>
+  /* Look and reasons: DESIGN.md */
   :root {
-    --ink: #141614;
-    --bg: #0b0d0b;
-    --panel: #151815;
-    --panel-2: #1c201c;
-    --line: #272c27;
-    --paper: #f6f7f2;
-    --dim: #9aa196;
-    --faint: #8a9186;
-    --saffron: #e39a2c;
-    --saffron-deep: #b5700b;
-    --ok: #8fbf7f;
-    --err: #e5775f;
-    --radius: 12px;
+    --bg: #0d0d0e; --solid: #2f2619;
+    --glass: rgba(47, 38, 25, .52); --rim: rgba(243, 241, 250, .13);
+    --fill: rgba(243, 241, 250, .07); --fill-2: rgba(243, 241, 250, .13);
+    --on: rgba(227, 154, 44, .24); --glow: rgba(227, 154, 44, .2); --edge: #7f7e83;
+    --paper: #f3f1fa; --dim: #c2c1c6; --faint: #a9a8ad;
+    --accent: #e39a2c; --accent-ink: #16140f; --err: #f0958a;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--paper); }
-  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-    min-height: 100vh; }
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 28px; display: flex;
-    flex-direction: column; gap: 16px; }
-  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  header .logo { display: block; height: 40px; width: auto; }
-  header .logo svg { display: block; height: 40px; width: auto; }
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--paper); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    min-height: 100vh; min-height: 100dvh; }
+  /* still light behind the panels: without it the glass has nothing to blur */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; background:
+    radial-gradient(42% 58% at 88% 22%, var(--glow), transparent 72%),
+    radial-gradient(48% 46% at 22% 104%, var(--glow), transparent 72%); }
+  #backdrop { position: fixed; inset: -40px; z-index: -1; width: calc(100% + 80px); height: calc(100% + 80px);
+    object-fit: cover; pointer-events: none; filter: blur(14px) brightness(.36) saturate(1.2); opacity: 0; transition: opacity .25s; }
+  #backdrop.ready { opacity: .55; }
+  [hidden] { display: none !important; }
+  h1, h2, p { margin: 0; }
+
+  .app { min-height: 100vh; min-height: 100dvh; padding: 14px 28px 24px; display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; align-items: center; gap: 24px; min-height: 40px; }
+  header .logo, header .logo svg { display: block; height: 30px; width: auto; }
+  .views { display: flex; gap: 18px; }
+  .views button { background: none; border-radius: 0; padding: 6px 0; color: var(--dim); box-shadow: none; }
+  .views button[aria-pressed="true"] { background: none; color: var(--paper); box-shadow: inset 0 -2px var(--accent); }
   .spacer { flex: 1; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
-    border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
-    font-size: 12.5px; color: var(--dim); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
-  .pill.active { color: var(--paper); border-color: #3a3322; }
-  .pill.active .dot { background: var(--saffron); box-shadow: 0 0 0 3px rgba(227,154,44,.18); }
-  .pill.analyzing .dot { background: var(--saffron); animation: pulse 1.1s ease-in-out infinite; }
-  .pill.bypassed { color: var(--err); border-color: #4a2a22; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+  .pill.active .dot { background: var(--accent); }
+  .pill.analyzing .dot { background: transparent; border: 2px solid var(--accent); }
+  .pill.bypassed { color: var(--err); }
   .pill.bypassed .dot { background: var(--err); }
-  @keyframes pulse { 50% { opacity: .25; } }
-  @media (prefers-reduced-motion: reduce) { .pill.analyzing .dot { animation: none; } }
 
-  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
-    user-select: none; color: var(--dim); font-size: 13px; }
+  .theme { position: relative; }
+  .theme > button { display: grid; place-items: center; width: 36px; padding: 0; border-radius: 50%; }
+  .theme > button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+  #themeDialog { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; padding: 14px 16px; border-radius: 16px;
+    background: var(--solid); border: 1px solid var(--rim); box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+  #themeDialog h2 { font-size: 13px; font-weight: 500; color: var(--dim); margin-bottom: 10px; white-space: nowrap; }
+  #accents { display: flex; gap: 10px; }
+  #accents button { width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%; background: var(--swatch); }
+  #accents button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--solid), 0 0 0 5px var(--paper); }
+
+  button { font: inherit; color: var(--paper); background: var(--fill); border: 0; border-radius: 10px;
+    padding: 7px 14px; min-height: 36px; cursor: pointer; transition: background-color .12s; }
+  button:hover { background: var(--fill-2); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button[aria-pressed="true"] { background: var(--on); box-shadow: inset 0 0 0 1px var(--accent); }
+  button.primary { color: var(--accent-ink); background: var(--accent); }
+  button.primary:hover { filter: brightness(1.1); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  select, label.switch, input[type=range], input[type=checkbox] { cursor: pointer; }
+  select:disabled { cursor: progress; opacity: .7; }
+  a { color: var(--accent); }
+
+  .stage { flex: 1; min-height: 0; display: grid; gap: 20px 28px;
+    grid-template-columns: minmax(230px, 1fr) minmax(320px, 1.45fr) clamp(300px, 25vw, 370px);
+    grid-template-rows: minmax(0, 1fr) auto; }
+
+  .hero { align-self: center; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .hero h1 { font-size: clamp(32px, 3.9vw, 60px); line-height: 1.06; font-weight: 300; letter-spacing: -.025em;
+    overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .08em; }
+  .hero .by { font-size: clamp(18px, 1.7vw, 25px); font-weight: 300; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
+  .hero .by:empty, .hero .sub:empty { display: none; }
+  .hero .sub { color: var(--dim); max-width: 34ch; }
+  .switch { align-self: flex-start; display: inline-flex; align-items: center; gap: 14px; margin-top: 16px;
+    min-height: 44px; user-select: none; font-size: 16px; }
   .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .switch .track { width: 40px; height: 22px; border-radius: 999px; background: var(--panel-2);
-    border: 1px solid var(--line); position: relative; transition: background .15s, border-color .15s; }
-  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px;
-    height: 16px; border-radius: 50%; background: var(--dim); transition: transform .15s, background .15s; }
-  .switch input:checked + .track { background: rgba(227,154,44,.16); border-color: var(--saffron-deep); }
-  .switch input:checked + .track::after { transform: translateX(18px); background: var(--saffron); }
-  .switch input:focus-visible + .track { outline: 2px solid var(--saffron); outline-offset: 2px; }
+  .switch .track { width: 58px; height: 34px; border-radius: 999px; background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--edge); position: relative; flex: none; }
+  .switch .track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 26px; height: 26px;
+    border-radius: 50%; background: var(--paper); transition: transform .15s; }
+  .switch input:checked + .track { background: var(--accent); box-shadow: none; }
+  .switch input:checked + .track::after { transform: translateX(24px); background: var(--accent-ink); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--paper); outline-offset: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12.5px; color: var(--faint); }
+  .chips b { color: var(--paper); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 16px 18px; }
-  .card h2 { margin: 0 0 12px; font-size: 11.5px; font-weight: 600; letter-spacing: .09em;
-    text-transform: uppercase; color: var(--faint); }
+  .orb { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+  .orb .view { position: relative; flex: 0 1 auto; width: 100%; aspect-ratio: 1; min-height: 0; }
+  .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #cover { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%;
+    object-fit: cover; opacity: 0; transition: opacity .25s; }
+  #cover.ready { opacity: 1; }
+  .orb figcaption { color: var(--faint); font-size: 12.5px; text-align: center; }
+  .orb button { background: none; font-size: 12.5px; min-height: 28px; padding: 2px 10px; color: var(--dim); }
+  .orb button:hover { color: var(--paper); background: var(--fill); }
 
-  .now { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-  .now .meta { min-width: 0; flex: 1 1 320px; }
-  .now .title { font-size: 21px; font-weight: 650; letter-spacing: -.01em; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap; }
-  .now .sub { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .now .empty { color: var(--faint); }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .chip { padding: 4px 10px; border-radius: 8px; background: var(--panel-2);
-    border: 1px solid var(--line); font-size: 12.5px; color: var(--dim); }
-  .chip b { color: var(--paper); font-weight: 600; }
-  .meter { display: inline-block; vertical-align: middle; width: 54px; height: 5px;
-    border-radius: 3px; background: var(--line); margin-left: 8px; overflow: hidden; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--saffron); border-radius: 3px;
-    transition: width .3s; }
+  /* the only two glass surfaces: what you control, and the graph */
+  .glass { background: var(--glass); border: 1px solid var(--rim); border-radius: 22px;
+    -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3); }
+  @media (prefers-reduced-transparency: reduce) { .glass { background: var(--solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
-  .layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: 16px; }
-  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
-  .chart { position: relative; height: clamp(300px, 46vh, 460px); }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .legend { display: flex; gap: 18px; margin-top: 10px; color: var(--dim); font-size: 12.5px;
-    flex-wrap: wrap; }
-  .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px;
-    border-radius: 2px; margin-right: 8px; vertical-align: middle; background: var(--faint); }
-  .legend .eq::before { background: var(--saffron); }
+  .panel { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .tabs { display: flex; gap: 4px; padding: 10px 10px 0; }
+  .tabs button { flex: 1; padding: 6px 4px; background: none; color: var(--dim); box-shadow: none; }
+  .tabs button:hover { background: var(--fill); }
+  .tabs button[aria-pressed="true"] { background: var(--fill-2); color: var(--paper); box-shadow: none; }
+  .pages { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
+  .pages h2 { font-size: 13px; font-weight: 500; color: var(--faint); margin-bottom: 10px; }
+  .pages > div { display: flex; flex-direction: column; gap: 26px; }
+  body.mode-simple .panel { align-self: start; max-height: 100%; }
 
-  .side { display: flex; flex-direction: column; gap: 16px; }
-  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-  button { font: inherit; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line);
-    border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: border-color .12s, color .12s; }
-  button:hover { color: var(--paper); border-color: var(--faint); }
-  button:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px; }
-  button[aria-pressed="true"] { color: var(--ink); background: var(--saffron); border-color: var(--saffron); }
-  .row { display: grid; grid-template-columns: 92px 1fr 56px; align-items: center; gap: 10px;
-    margin: 10px 0; }
+  .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 14px; }
+  .presets button { grid-column: span 2; padding: 4px 6px; font-size: 13px; white-space: nowrap; }
+  .presets button:nth-child(n+4) { grid-column: span 3; }
+  .row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 54px; align-items: center; gap: 10px; min-height: 38px; }
   .row label { color: var(--dim); }
-  .row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--paper); }
-  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px;
-    background: transparent; margin: 0; }
-  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
-    background: var(--line); }
-  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px;
-    margin-top: -6px; border-radius: 50%; background: var(--saffron); border: 3px solid var(--ink);
-    box-shadow: 0 0 0 1px var(--saffron-deep); }
-  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%;
-    background: var(--saffron); border: 3px solid var(--ink); box-shadow: 0 0 0 1px var(--saffron-deep); }
-  input[type=range]:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px;
-    border-radius: 4px; }
-  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .seg button { padding: 7px 4px; font-size: 12.5px; }
-  .hint { color: var(--faint); font-size: 12.5px; margin: 10px 0 0; }
-  .divider { height: 1px; background: var(--line); margin: 14px 0 6px; }
-  #msg { min-height: 20px; color: var(--err); font-size: 13px; }
-  .setup-mode .now, .setup-mode .layout, .setup-mode .switch { display: none; }
-  #setup[hidden] { display: none; }
-  #setup h2 { font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--paper); margin: 0 0 8px; }
-  #setup ol { margin: 12px 0 16px; padding-left: 20px; color: var(--dim); }
-  #setup .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  #setup button.primary { color: var(--ink); background: var(--saffron); border-color: var(--saffron); padding: 9px 16px; }
-  #setup button.primary:disabled { opacity: .6; cursor: default; }
-  #setupDetail.failed { color: var(--err); }
-  .devices .row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
-  #simpleOut select, .devices select, #setup select { font: inherit; color: var(--paper); background: var(--panel-2);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; width: 100%; min-width: 0; }
-  #simpleOut select, .devices select, #setup select { color-scheme: dark; }
-  #simpleOut option, .devices option, #setup option { color: var(--paper); background: var(--panel-2); }
-  #simpleOut option:disabled, .devices option:disabled, #setup option:disabled { color: var(--faint); }
-  #simpleOut select:focus-visible, .devices select:focus-visible, #setup select:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px; }
-  .devices[hidden], #devChoose[hidden], #devFixed[hidden], #setupOutput[hidden], #setupDriverBlock[hidden], #setupEffects[hidden], #setupApo[hidden], #setupApoDevice[hidden] { display: none; }
-  #setup a { color: var(--saffron); }
-  #setupEffects code { display: block; margin: 12px 0 16px; padding: 10px 12px; background: var(--panel-2);
-    border: 1px solid var(--line, #2a2a2a); border-radius: 6px; color: var(--paper); user-select: all; overflow-x: auto; }
-  .hint.warn { color: var(--err); }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .row.wide { grid-template-columns: 1fr auto; }
+  .row.wide input[type=range] { grid-column: 1 / -1; grid-row: 2; }
+  .row.wide output { grid-column: 2; grid-row: 1; }
+  .row.check { grid-template-columns: 1fr auto auto; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--edge); }
+  input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--edge); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px;
+    border-radius: 50%; background: var(--paper); border: 0; }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--paper); border: 0; }
+  input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
+  .seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .hint { color: var(--faint); font-size: 12.5px; margin-top: 8px; }
+  .hint:empty { display: none; }
+  .hint.warn, .failed { color: var(--err); }
+
+  .styles { display: grid; gap: 8px; }
+  .styles button { text-align: left; padding: 12px 16px; display: flex; flex-direction: column; border-radius: 14px; }
+  .styles button b { font-weight: 500; font-size: 16px; }
+  .styles button span { font-size: 13px; color: var(--dim); }
+
+  .response { grid-column: 1 / 3; grid-row: 2; min-width: 0; padding: 14px 20px 12px; }
+  .response .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 8px; }
+  .response .top { align-items: center; min-height: 32px; }
+  .switcher { display: flex; gap: 4px; margin-left: -10px; }
+  .switcher button { background: none; color: var(--dim); min-height: 32px; padding: 4px 12px; box-shadow: none; }
+  .switcher button:hover { background: var(--fill); }
+  .switcher button[aria-pressed="true"] { background: var(--fill-2); color: var(--paper); box-shadow: none; }
+  .lyrics { height: clamp(150px, 23vh, 250px); overflow-y: auto; scrollbar-width: none; position: relative;
+    -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+    mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+  .lyrics p { font-size: clamp(18px, 1.5vw, 23px); line-height: 1.35; padding: 5px 0; color: var(--faint); transition: color .25s; }
+  .lyrics.synced p:first-child, .lyrics.plain p:first-child { padding-top: clamp(60px, 9vh, 100px); }
+  .lyrics.synced p:last-child, .lyrics.plain p:last-child { padding-bottom: clamp(60px, 9vh, 100px); }
+  .lyrics p.now { color: var(--paper); font-weight: 500; }
+  .lyrics.note { display: grid; place-items: center; text-align: center; -webkit-mask-image: none; mask-image: none; }
+  .lyrics.note p { font-size: 15px; color: var(--dim); }
+  .chart { position: relative; height: clamp(150px, 23vh, 250px); }
+  .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .legend { display: flex; gap: 18px; color: var(--dim); font-size: 12.5px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px;
+    margin-right: 8px; vertical-align: middle; background: var(--faint); }
+  .legend .eq::before { background: var(--accent); }
+
+  select, input[type=search] { font: inherit; color: var(--paper); background: var(--fill); border: 1px solid var(--edge);
+    border-radius: 10px; padding: 7px 10px; min-height: 38px; width: 100%; min-width: 0; }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  option { color: var(--paper); background: var(--solid); }
+  .field { display: block; color: var(--dim); font-size: 13px; margin-bottom: 6px; }
+  .devices .row { display: block; margin-bottom: 14px; }
+  .devices .row label { display: block; margin-bottom: 6px; font-size: 13px; }
+  .devices .fixed { color: var(--dim); overflow-wrap: anywhere; }
+  .devices code { color: var(--paper); }
+  .hpactive { margin-bottom: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hpactive .ok { color: var(--accent); }
+  .hpsearch { display: flex; gap: 8px; }
+  .hpsearch input { flex: 1; }
+  .hplist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  .hplist button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; }
+  .hplist button b, .hpsaved button b { font-weight: 500; }
+  .hplist button span { color: var(--faint); font-size: 12.5px; }
+  .hpsaved { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .hpsaved .hint { margin: 0; }
+
+  #setup, #loadingCard { max-width: 600px; width: 100%; margin: auto; }
+  #setup h1 { font-size: 30px; line-height: 1.2; font-weight: 300; letter-spacing: -.02em; margin-bottom: 12px; }
+  #setup p { color: var(--dim); }
+  #setup ol { margin: 14px 0 20px; padding-left: 20px; color: var(--dim); }
+  #setup .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  #setup select { flex: 1 1 220px; width: auto; }
+  #setupEffects code { display: block; margin: 12px 0 16px; padding: 10px 12px; background: var(--fill);
+    border-radius: 10px; user-select: all; overflow-x: auto; }
+
+  #msg { color: var(--err); font-size: 13px; }
+  #msg:empty { display: none; }
+  #loadingCard { display: none; color: var(--dim); text-align: center; }
+  .loading #loadingCard { display: block; }
+  .loading .stage, .loading #setup, .setup-mode .stage, .setup-mode .views { display: none; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .simple-only { display: none; }
   body.mode-simple .simple-only { display: block; }
-  body.mode-simple .layout, body.mode-simple #devices, body.mode-simple .chips { display: none; }
-  body.mode-advanced .simple-only { display: none; }
-  body.mode-simple.setup-mode .simple-only { display: none; }
-  #modeToggle { padding: 6px 12px; font-size: 12.5px; }
-  .styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .styles button { text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
-  .styles button b { font-size: 15px; color: inherit; font-weight: 600; }
-  .styles button span { font-size: 12.5px; opacity: .85; }
-  #simpleStatus { margin-top: 6px; color: var(--dim); }
-  #simpleOutNote { margin: 8px 0 0; }
-  #loadingCard { display: none; color: var(--dim); }
-  .loading #loadingCard { display: block; }
-  .no-device-choice #simpleOut { display: none; }
-  .devices .fixed { margin: 0; color: var(--dim); }
-  .devices .fixed code { color: var(--paper); }
-  .loading .now, .loading .layout, .loading #setup, .loading #devices { display: none; }
-  .devices select:disabled, #setup select:disabled { opacity: .7; cursor: progress; }
-  footer { color: var(--faint); font-size: 12px; display: flex; gap: 12px; flex-wrap: wrap; }
-  #hpCard[hidden] { display: none; }
-  .hpsearch { display: flex; gap: 8px; }
-  .hpsearch input { flex: 1; min-width: 0; font: inherit; color: var(--paper); background: var(--panel-2);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
-  .hpsearch input:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px; }
-  .hpsearch button.primary { color: var(--ink); background: var(--saffron); border-color: var(--saffron); }
-  .hpactive { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .hpactive b { color: var(--paper); }
-  .hpactive .ok { color: var(--ok); }
-  .hplist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-  .hplist button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; }
-  .hplist button span { color: var(--faint); font-size: 12.5px; }
-  .hpsaved { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  body.mode-simple .advanced-only { display: none !important; }
+  /* where the output is not Leungo's to choose, both views show the fixed path */
+  .no-device-choice #simpleOut { display: none !important; }
+  body.mode-simple:not(.no-device-choice) #devices { display: none; }
+
+  /* one screen, no page scroll, when there is room for it */
+  @media (min-width: 901px) and (min-height: 600px) { .app { height: 100vh; height: 100dvh; } }
+  @media (max-width: 900px) {
+    .app { padding: 12px 20px 20px; }
+    .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: none; }
+    .panel, .response { grid-column: 1 / -1; grid-row: auto; }
+  }
+  @media (max-width: 620px) {
+    .app { padding: 10px 14px 16px; }
+    header { flex-wrap: wrap; gap: 8px 18px; }
+    .theme { margin-left: auto; }
+    .theme > button { width: 44px; }
+    .stage { grid-template-columns: minmax(0, 1fr); }
+    button, .presets button, .orb button, select, input[type=search] { min-height: 44px; }
+    input[type=range] { height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body class="loading mode-simple">
-<div class="wrap">
+<img id="backdrop" alt="" referrerpolicy="no-referrer">
+<div class="app">
   <header>
-    <span class="logo" role="img" aria-label="leungo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100" width="160" height="40" aria-hidden="true" focusable="false"><rect width="100" height="100" rx="22" fill="#141614"/><g transform="translate(50 50) scale(0.72) translate(-58 -48.75)"><path d="M30 14L30 60C30 74 38 80 48 78C58 76 60 60 70 58C78 56 82 62 86 64" fill="none" stroke="#F6F7F2" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="78" r="7.5" fill="#E39A2C" stroke="#141614" stroke-width="3"/><circle cx="70" cy="58" r="7.5" fill="#E39A2C" stroke="#141614" stroke-width="3"/></g><path fill="#F6F7F2" d="M130.88 71.36V12.96H142.0V71.36ZM125.44 21.28V12.96H142.0V21.28Z M171.76 72.88Q166.16 72.88 161.95999999999998 70.96000000000001Q157.76 69.04 155.0 65.82000000000001Q152.24 62.6 150.84 58.599999999999994Q149.44 54.599999999999994 149.44 50.4V48.879999999999995Q149.44 44.56 150.84 40.54Q152.24 36.519999999999996 154.98000000000002 33.339999999999996Q157.72 30.159999999999997 161.82 28.279999999999998Q165.92000000000002 26.4 171.28 26.4Q178.32 26.4 183.06 29.5Q187.8 32.6 190.22 37.58Q192.64 42.56 192.64 48.32V52.36H154.16V45.56H185.64L182.24 48.879999999999995Q182.24 44.72 181.02 41.76Q179.8 38.8 177.38 37.2Q174.96 35.6 171.28 35.6Q167.56 35.6 165.0 37.3Q162.44 39.0 161.14 42.14Q159.84 45.28 159.84 49.68Q159.84 53.8 161.10000000000002 56.959999999999994Q162.36 60.12 165.0 61.9Q167.64 63.68 171.76 63.68Q175.8 63.68 178.36 62.04Q180.92000000000002 60.4 181.64 58.04H191.88Q190.96 62.48 188.22000000000003 65.84Q185.48000000000002 69.2 181.3 71.03999999999999Q177.12 72.88 171.76 72.88Z M214.32 72.72Q206.76 72.72 202.66 67.78Q198.56 62.84 198.56 53.08V27.879999999999995H209.67999999999998V54.04Q209.67999999999998 58.04 211.92 60.379999999999995Q214.16 62.72 217.95999999999998 62.72Q221.83999999999997 62.72 224.27999999999997 60.26Q226.72 57.8 226.72 53.56V27.879999999999995H237.83999999999997V71.36H229.04V52.92H229.92Q229.92 59.48 228.21999999999997 63.879999999999995Q226.51999999999998 68.28 223.17999999999998 70.5Q219.83999999999997 72.72 214.79999999999998 72.72Z M248.24 71.36V27.92H257.04V46.56H256.24Q256.24 39.959999999999994 257.98 35.519999999999996Q259.72 31.08 263.22 28.819999999999997Q266.72 26.559999999999995 271.88 26.559999999999995H272.36Q280.16 26.559999999999995 284.16 31.58Q288.16 36.6 288.16 46.519999999999996V71.36H277.04V45.519999999999996Q277.04 41.519999999999996 274.74 39.03999999999999Q272.44 36.559999999999995 268.44 36.559999999999995Q264.36 36.559999999999995 261.86 39.099999999999994Q259.36 41.64 259.36 45.84V71.36Z M314.6 88.52Q311.48 88.52 308.24 88.28Q305.0 88.03999999999999 302.24 87.64V78.32Q305.08000000000004 78.68 308.38 78.96000000000001Q311.68 79.24 314.52000000000004 79.24Q319.92 79.24 323.24 77.94Q326.56 76.64 328.1 73.9Q329.64 71.16 329.64 66.88V58.32L332.04 52.879999999999995Q331.84000000000003 58.92 329.6 63.12Q327.36 67.32 323.52 69.5Q319.68 71.67999999999999 314.64 71.67999999999999Q310.16 71.67999999999999 306.5 70.02Q302.84000000000003 68.36 300.24 65.38Q297.64 62.4 296.22 58.42Q294.8 54.44 294.8 49.879999999999995V48.2Q294.8 43.599999999999994 296.28 39.64Q297.76 35.68 300.48 32.739999999999995Q303.2 29.799999999999997 306.96000000000004 28.179999999999996Q310.72 26.559999999999995 315.28000000000003 26.559999999999995Q320.6 26.559999999999995 324.56000000000006 28.879999999999995Q328.52000000000004 31.199999999999996 330.78000000000003 35.62Q333.04 40.04 333.24 46.4L331.32 46.72V27.92H340.12V66.24Q340.12 74.16 337.42 79.06Q334.72 83.96 329.08000000000004 86.24Q323.44 88.52 314.6 88.52ZM317.8 62.16Q321.04 62.16 323.68 60.72Q326.32 59.28 327.9 56.56Q329.48 53.84 329.48 50.04V47.239999999999995Q329.48 43.519999999999996 327.84000000000003 40.959999999999994Q326.20000000000005 38.4 323.56000000000006 37.08Q320.92 35.76 317.84000000000003 35.76Q314.32 35.76 311.62 37.4Q308.92 39.04 307.42 42.019999999999996Q305.92 45.0 305.92 49.04Q305.92 53.08 307.44000000000005 56.04Q308.96000000000004 59.0 311.64 60.58Q314.32 62.16 317.8 62.16Z M370.76000000000005 72.88Q365.04 72.88 360.64 71.03999999999999Q356.24 69.2 353.20000000000005 66.06Q350.16 62.92 348.6 58.92Q347.04 54.92 347.04 50.56V48.879999999999995Q347.04 44.44 348.66 40.379999999999995Q350.28000000000003 36.32 353.36 33.18Q356.44 30.04 360.84000000000003 28.22Q365.24 26.4 370.76000000000005 26.4Q376.32000000000005 26.4 380.70000000000005 28.22Q385.08000000000004 30.04 388.16 33.18Q391.24 36.32 392.86 40.379999999999995Q394.48 44.44 394.48 48.879999999999995V50.56Q394.48 54.92 392.92 58.92Q391.36 62.92 388.32000000000005 66.06Q385.28000000000003 69.2 380.88 71.03999999999999Q376.48 72.88 370.76000000000005 72.88ZM370.76000000000005 63.36Q374.84000000000003 63.36 377.64000000000004 61.58Q380.44000000000005 59.8 381.90000000000003 56.699999999999996Q383.36 53.599999999999994 383.36 49.72Q383.36 45.72 381.86 42.62Q380.36 39.519999999999996 377.54 37.72Q374.72 35.92 370.76000000000005 35.92Q366.84000000000003 35.92 364.0 37.72Q361.16 39.519999999999996 359.66 42.62Q358.16 45.72 358.16 49.72Q358.16 53.599999999999994 359.62 56.699999999999996Q361.08000000000004 59.8 363.90000000000003 61.58Q366.72 63.36 370.76000000000005 63.36Z"/></svg>
+    <span class="logo" role="img" aria-label="leungo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="16 0 384 100" width="160" height="40" aria-hidden="true" focusable="false"><g transform="translate(50 50) scale(0.72) translate(-58 -48.75)"><path d="M30 14L30 60C30 74 38 80 48 78C58 76 60 60 70 58C78 56 82 62 86 64" fill="none" stroke="#F6F7F2" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="78" r="7.5" fill="#F6F7F2" stroke="#0d0d0e" stroke-width="3"/><circle cx="70" cy="58" r="7.5" fill="#F6F7F2" stroke="#0d0d0e" stroke-width="3"/></g><path fill="#F6F7F2" d="M130.88 71.36V12.96H142.0V71.36ZM125.44 21.28V12.96H142.0V21.28Z M171.76 72.88Q166.16 72.88 161.95999999999998 70.96000000000001Q157.76 69.04 155.0 65.82000000000001Q152.24 62.6 150.84 58.599999999999994Q149.44 54.599999999999994 149.44 50.4V48.879999999999995Q149.44 44.56 150.84 40.54Q152.24 36.519999999999996 154.98000000000002 33.339999999999996Q157.72 30.159999999999997 161.82 28.279999999999998Q165.92000000000002 26.4 171.28 26.4Q178.32 26.4 183.06 29.5Q187.8 32.6 190.22 37.58Q192.64 42.56 192.64 48.32V52.36H154.16V45.56H185.64L182.24 48.879999999999995Q182.24 44.72 181.02 41.76Q179.8 38.8 177.38 37.2Q174.96 35.6 171.28 35.6Q167.56 35.6 165.0 37.3Q162.44 39.0 161.14 42.14Q159.84 45.28 159.84 49.68Q159.84 53.8 161.10000000000002 56.959999999999994Q162.36 60.12 165.0 61.9Q167.64 63.68 171.76 63.68Q175.8 63.68 178.36 62.04Q180.92000000000002 60.4 181.64 58.04H191.88Q190.96 62.48 188.22000000000003 65.84Q185.48000000000002 69.2 181.3 71.03999999999999Q177.12 72.88 171.76 72.88Z M214.32 72.72Q206.76 72.72 202.66 67.78Q198.56 62.84 198.56 53.08V27.879999999999995H209.67999999999998V54.04Q209.67999999999998 58.04 211.92 60.379999999999995Q214.16 62.72 217.95999999999998 62.72Q221.83999999999997 62.72 224.27999999999997 60.26Q226.72 57.8 226.72 53.56V27.879999999999995H237.83999999999997V71.36H229.04V52.92H229.92Q229.92 59.48 228.21999999999997 63.879999999999995Q226.51999999999998 68.28 223.17999999999998 70.5Q219.83999999999997 72.72 214.79999999999998 72.72Z M248.24 71.36V27.92H257.04V46.56H256.24Q256.24 39.959999999999994 257.98 35.519999999999996Q259.72 31.08 263.22 28.819999999999997Q266.72 26.559999999999995 271.88 26.559999999999995H272.36Q280.16 26.559999999999995 284.16 31.58Q288.16 36.6 288.16 46.519999999999996V71.36H277.04V45.519999999999996Q277.04 41.519999999999996 274.74 39.03999999999999Q272.44 36.559999999999995 268.44 36.559999999999995Q264.36 36.559999999999995 261.86 39.099999999999994Q259.36 41.64 259.36 45.84V71.36Z M314.6 88.52Q311.48 88.52 308.24 88.28Q305.0 88.03999999999999 302.24 87.64V78.32Q305.08000000000004 78.68 308.38 78.96000000000001Q311.68 79.24 314.52000000000004 79.24Q319.92 79.24 323.24 77.94Q326.56 76.64 328.1 73.9Q329.64 71.16 329.64 66.88V58.32L332.04 52.879999999999995Q331.84000000000003 58.92 329.6 63.12Q327.36 67.32 323.52 69.5Q319.68 71.67999999999999 314.64 71.67999999999999Q310.16 71.67999999999999 306.5 70.02Q302.84000000000003 68.36 300.24 65.38Q297.64 62.4 296.22 58.42Q294.8 54.44 294.8 49.879999999999995V48.2Q294.8 43.599999999999994 296.28 39.64Q297.76 35.68 300.48 32.739999999999995Q303.2 29.799999999999997 306.96000000000004 28.179999999999996Q310.72 26.559999999999995 315.28000000000003 26.559999999999995Q320.6 26.559999999999995 324.56000000000006 28.879999999999995Q328.52000000000004 31.199999999999996 330.78000000000003 35.62Q333.04 40.04 333.24 46.4L331.32 46.72V27.92H340.12V66.24Q340.12 74.16 337.42 79.06Q334.72 83.96 329.08000000000004 86.24Q323.44 88.52 314.6 88.52ZM317.8 62.16Q321.04 62.16 323.68 60.72Q326.32 59.28 327.9 56.56Q329.48 53.84 329.48 50.04V47.239999999999995Q329.48 43.519999999999996 327.84000000000003 40.959999999999994Q326.20000000000005 38.4 323.56000000000006 37.08Q320.92 35.76 317.84000000000003 35.76Q314.32 35.76 311.62 37.4Q308.92 39.04 307.42 42.019999999999996Q305.92 45.0 305.92 49.04Q305.92 53.08 307.44000000000005 56.04Q308.96000000000004 59.0 311.64 60.58Q314.32 62.16 317.8 62.16Z M370.76000000000005 72.88Q365.04 72.88 360.64 71.03999999999999Q356.24 69.2 353.20000000000005 66.06Q350.16 62.92 348.6 58.92Q347.04 54.92 347.04 50.56V48.879999999999995Q347.04 44.44 348.66 40.379999999999995Q350.28000000000003 36.32 353.36 33.18Q356.44 30.04 360.84000000000003 28.22Q365.24 26.4 370.76000000000005 26.4Q376.32000000000005 26.4 380.70000000000005 28.22Q385.08000000000004 30.04 388.16 33.18Q391.24 36.32 392.86 40.379999999999995Q394.48 44.44 394.48 48.879999999999995V50.56Q394.48 54.92 392.92 58.92Q391.36 62.92 388.32000000000005 66.06Q385.28000000000003 69.2 380.88 71.03999999999999Q376.48 72.88 370.76000000000005 72.88ZM370.76000000000005 63.36Q374.84000000000003 63.36 377.64000000000004 61.58Q380.44000000000005 59.8 381.90000000000003 56.699999999999996Q383.36 53.599999999999994 383.36 49.72Q383.36 45.72 381.86 42.62Q380.36 39.519999999999996 377.54 37.72Q374.72 35.92 370.76000000000005 35.92Q366.84000000000003 35.92 364.0 37.72Q361.16 39.519999999999996 359.66 42.62Q358.16 45.72 358.16 49.72Q358.16 53.599999999999994 359.62 56.699999999999996Q361.08000000000004 59.8 363.90000000000003 61.58Q366.72 63.36 370.76000000000005 63.36Z"/></svg>
 </span>
-    <span class="pill" id="statePill" aria-live="polite"><span class="dot"></span><span id="stateText">Starting</span></span>
+    <div class="views" role="group" aria-label="View">
+      <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
+      <button type="button" data-mode="advanced" aria-pressed="false">Advanced</button>
+    </div>
     <span class="spacer"></span>
-    <button id="modeToggle" type="button" title="Switch between the simple and the advanced view">Advanced</button>
-    <label class="switch" title="Turn the adaptive EQ off to hear the original sound">
-      <input type="checkbox" id="adaptive" checked>
-      <span class="track"></span>
-      <span id="adaptiveLabel">Better sound</span>
-    </label>
+    <span class="pill" id="statePill" aria-live="polite"><span class="dot"></span><span id="stateText">Starting</span></span>
+    <div class="theme" id="theme">
+      <button type="button" id="themeButton" title="Theme" aria-label="Theme" aria-haspopup="dialog" aria-expanded="false" aria-controls="themeDialog"></button>
+      <div id="themeDialog" role="dialog" aria-labelledby="themeTitle" hidden>
+        <h2 id="themeTitle">Accent color</h2>
+        <div id="accents" role="group" aria-labelledby="themeTitle"></div>
+      </div>
+    </div>
   </header>
 
-  <section class="card now" aria-label="Now playing">
-    <div class="meta">
-      <div class="title" id="npTitle"><span class="empty">Nothing playing</span></div>
-      <div class="sub" id="npSub">Play something and leungo will start listening.</div>
-      <div class="sub" id="simpleStatus"></div>
-    </div>
-    <div class="chips">
-      <span class="chip" id="chipStyle" hidden>Style <b id="styleName"></b></span>
-      <span class="chip" id="chipRel" hidden title="How closely two halves of the measurement agree. High means the reading is stable.">Measurement <b id="relPct"></b><span class="meter"><i id="relBar"></i></span></span>
-      <span class="chip" id="chipTracks">Tracks <b id="tracks">0</b></span>
-    </div>
-  </section>
+  <main>
+  <section id="loadingCard" role="status" aria-live="polite">Loading Leungo...</section>
 
-  <section class="card simple-only" id="simpleStyle" aria-label="Sound style">
-    <h2>Sound style</h2>
-    <div class="styles" id="styleButtons"></div>
-  </section>
-
-  <section class="card simple-only" id="simpleOut" aria-label="Play through">
-    <h2>Play through</h2>
-    <select id="simple_out" aria-label="Play through" disabled><option>Loading devices...</option></select>
-    <p class="hint" id="simpleOutNote"></p>
-  </section>
-
-  <section class="card" id="hpCard" aria-label="Your headphones">
-    <h2>Your headphones</h2>
-    <p class="hpactive" id="hpActive"></p>
-    <form class="hpsearch" id="hpForm">
-      <input id="hpQuery" type="search" placeholder="Search your earphones, e.g. KZ EDX Pro" aria-label="Search your earphones" autocomplete="off">
-      <button class="primary" type="submit">Search</button>
-    </form>
-    <p class="hint" id="hpStatus" role="status" aria-live="polite"></p>
-    <ul class="hplist" id="hpHits"></ul>
-    <div class="hpsaved" id="hpSaved"></div>
-    <p class="hint">Leungo corrects your earphones' own sound using lab measurements from AutoEq on GitHub. Searching downloads the list of names; picking one downloads only its measurements.</p>
-  </section>
-
-  <section class="card" id="loadingCard" role="status" aria-live="polite">Loading Leungo...</section>
-
-  <section class="card" id="setup" aria-label="Audio setup" hidden>
+  <section id="setup" aria-label="Audio setup" hidden>
     <div id="setupOutput" hidden>
-      <h2>Choose where you want to hear your music</h2>
+      <h1>Choose where you want to hear your music</h1>
       <p>Leungo processes the sound and plays it to this device. Pick your headphones or speakers.</p>
       <div class="actions">
-        <select id="setupOutputSelect" aria-label="Output device" disabled><option>Loading devices...</option></select>
+        <label for="setupOutputSelect">Output device</label>
+        <select id="setupOutputSelect" disabled><option>Loading devices...</option></select>
         <button class="primary" id="setupOutputSave" disabled>Save and continue</button>
       </div>
       <p class="hint" id="setupOutputHint"></p>
     </div>
     <div id="setupEffects" hidden>
-      <h2>Leungo needs EasyEffects</h2>
+      <h1>Leungo needs EasyEffects</h1>
       <p>Leungo applies its equalizer through EasyEffects, which is not installed (or not on your PATH).</p>
       <p>Run this in a terminal. Leungo continues by itself once it is installed.</p>
       <code id="setupHint"></code>
       <p class="hint">If you installed it as a Flatpak, leungo cannot drive it yet; use your distribution's package.</p>
     </div>
     <div id="setupApo" hidden>
-      <h2>Leungo needs Equalizer APO</h2>
+      <h1>Leungo needs Equalizer APO</h1>
       <p>On Windows, Leungo applies its equalizer through Equalizer APO, a free system-wide equalizer. It is not installed yet.</p>
       <ol>
         <li>Install Equalizer APO (Windows asks for permission).</li>
@@ -255,7 +284,7 @@
       <p class="hint">Or download it yourself from <a id="setupApoLink" target="_blank" rel="noopener"></a></p>
     </div>
     <div id="setupApoDevice" hidden>
-      <h2>Turn on Equalizer APO for <span id="setupApoOutput">this device</span></h2>
+      <h1>Turn on Equalizer APO for <span id="setupApoOutput">this device</span></h1>
       <p>Equalizer APO is installed, but not on the device Windows plays to, so Leungo's equalizer would not be heard there.</p>
       <ol>
         <li>Open the Device Selector (Windows asks for permission) and tick <b id="setupApoOutputTick">it</b>.</li>
@@ -268,7 +297,7 @@
       </div>
     </div>
     <div id="setupDriverBlock">
-    <h2>Leungo needs the <span id="setupDriver">BlackHole</span> audio driver</h2>
+    <h1>Leungo needs the <span id="setupDriver">BlackHole</span> audio driver</h1>
     <p id="setupLead">Leungo listens to your music through a virtual loopback device. It is not installed on this Mac yet.</p>
     <ol>
       <li>Install the driver (macOS asks for your password).</li>
@@ -282,7 +311,88 @@
     </div>
   </section>
 
-  <section class="card devices" id="devices" aria-label="Audio devices" hidden>
+  <div class="stage">
+    <section class="hero" aria-label="Now playing">
+      <h1 id="npTitle">Nothing playing</h1>
+      <p class="by" id="npArtist"></p>
+      <p class="sub" id="npSub">Play something and Leungo will start listening.</p>
+      <label class="switch" title="Turn the adaptive EQ off to hear the original sound">
+        <input type="checkbox" id="adaptive" checked>
+        <span class="track"></span>
+        <span id="adaptiveLabel">Better sound</span>
+      </label>
+      <p class="sub" id="simpleStatus"></p>
+      <div class="chips advanced-only">
+        <span id="chipStyle" hidden>Style <b id="styleName"></b></span>
+        <span id="chipRel" hidden title="How closely two halves of the measurement agree. High means the reading is stable.">Measurement <b id="relPct"></b></span>
+        <span id="chipTracks">Tracks <b id="tracks">0</b></span>
+      </div>
+    </section>
+
+    <figure class="orb">
+      <div class="view"><canvas id="orb" role="img" aria-label="Live spectrum and the eight EQ bands"></canvas><img id="cover" alt="Album cover" width="180" height="180" referrerpolicy="no-referrer"></div>
+      <figcaption id="orbNote">Waiting for music</figcaption>
+      <button type="button" id="freeze">Pause visuals</button>
+    </figure>
+
+    <div class="panel glass">
+      <div class="tabs" role="group" aria-label="Settings">
+        <button type="button" data-page="sound" aria-pressed="true">Sound</button>
+        <button type="button" data-page="headphones" aria-pressed="false">Headphones</button>
+        <button type="button" data-page="output" aria-pressed="false">Output</button>
+      </div>
+      <div class="pages">
+        <div id="page-sound">
+          <section class="simple-only" id="simpleStyle" aria-label="Sound style">
+            <div class="styles" id="styleButtons"></div>
+          </section>
+          <section class="advanced-only" aria-label="Sound">
+            <div class="presets" id="presets"></div>
+            <div class="row"><label for="s_bass">Bass</label><input type="range" id="s_bass" min="-6" max="8" step="0.5"><output id="o_bass"></output></div>
+            <div class="row"><label for="s_warmth">Warmth</label><input type="range" id="s_warmth" min="-4" max="4" step="0.5"><output id="o_warmth"></output></div>
+            <div class="row"><label for="s_presence">Presence</label><input type="range" id="s_presence" min="-4" max="4" step="0.5"><output id="o_presence"></output></div>
+            <div class="row"><label for="s_air">Air</label><input type="range" id="s_air" min="-4" max="6" step="0.5"><output id="o_air"></output></div>
+          </section>
+          <section class="advanced-only" aria-label="Tuning">
+            <h2>Tuning</h2>
+            <div class="seg" id="tuning" role="group" aria-label="Tuning preset">
+              <button data-v="conservative" aria-pressed="false">Gentle</button>
+              <button data-v="balanced" aria-pressed="false">Balanced</button>
+              <button data-v="aggressive" aria-pressed="false">Bold</button>
+              <button data-v="custom" aria-pressed="false">Custom</button>
+            </div>
+            <p class="hint" id="tuningHint"></p>
+          </section>
+          <section class="advanced-only" aria-label="Drum attack">
+            <div class="row check"><label for="s_punch">Drum attack</label><output id="o_punch"></output><input type="checkbox" id="s_punch"></div>
+            <p class="hint">Keeps kick and snare hits while boomy bass is cleaned up.</p>
+          </section>
+        </div>
+        <div id="page-headphones" hidden>
+          <section id="hpCard" aria-label="Your headphones">
+        <p class="hpactive" id="hpActive"></p>
+    <label class="field" for="hpQuery">Earphone model</label>
+    <form class="hpsearch" id="hpForm">
+      <input id="hpQuery" type="search" placeholder="For example KZ EDX Pro" autocomplete="off">
+      <button class="primary" type="submit">Search</button>
+    </form>
+    <p class="hint" id="hpStatus" role="status" aria-live="polite"></p>
+    <ul class="hplist" id="hpHits"></ul>
+    <div class="hpsaved" id="hpSaved"></div>
+    <p class="hint">Uses lab measurements from AutoEq on GitHub. Searching downloads the list of names; picking one downloads only its measurements.</p>
+  </section>
+          <section class="advanced-only" aria-label="Device correction">
+            <div class="row wide"><label for="s_device">Device correction</label><input type="range" id="s_device" min="0" max="100" step="5"><output id="o_device"></output></div>
+            <p class="hint">Lower keeps more of your headphones' own character.</p>
+          </section>
+        </div>
+        <div id="page-output" hidden>
+          <section class="simple-only" id="simpleOut" aria-label="Play through">
+            <label class="field" for="simple_out">Play through</label>
+            <select id="simple_out" disabled><option>Loading devices...</option></select>
+            <p class="hint" id="simpleOutNote"></p>
+          </section>
+          <section class="devices" id="devices" aria-label="Audio devices" hidden>
     <h2 id="devTitle">Audio devices</h2>
     <div id="devChoose">
       <div class="row"><label for="dev_in">Capture</label><select id="dev_in" disabled><option>Loading devices...</option></select></div>
@@ -295,45 +405,28 @@
       <p class="hint" id="fixedNote">Nothing to choose here: leungo listens to the EasyEffects sink and EasyEffects plays to the output you set in your sound settings.</p>
     </div>
   </section>
-
-  <div class="layout">
-    <section class="card" aria-label="Spectrum and EQ">
-      <h2>Spectrum and EQ response</h2>
-      <div class="chart"><canvas id="chart" role="img" aria-label="Live spectrum with the applied EQ curve"></canvas></div>
-      <div class="legend"><span>Playing spectrum</span><span class="eq">Applied EQ (right axis, dB)</span></div>
-    </section>
-
-    <div class="side">
-      <section class="card" aria-label="Sound">
-        <h2>Sound</h2>
-        <div class="presets" id="presets"></div>
-        <div class="row"><label for="s_bass">Bass</label><input type="range" id="s_bass" min="-6" max="8" step="0.5"><output id="o_bass"></output></div>
-        <div class="row"><label for="s_warmth">Warmth</label><input type="range" id="s_warmth" min="-4" max="4" step="0.5"><output id="o_warmth"></output></div>
-        <div class="row"><label for="s_presence">Presence</label><input type="range" id="s_presence" min="-4" max="4" step="0.5"><output id="o_presence"></output></div>
-        <div class="row"><label for="s_air">Air</label><input type="range" id="s_air" min="-4" max="6" step="0.5"><output id="o_air"></output></div>
-        <div class="divider"></div>
-        <div class="row"><label for="s_device">Device correction</label><input type="range" id="s_device" min="0" max="100" step="5"><output id="o_device"></output></div>
-        <p class="hint">Device correction is how much of your headphone's measured response is undone. Lower keeps more of its own character.</p>
-        <div class="divider"></div>
-        <div class="row"><label for="s_punch">Drum attack</label><input type="checkbox" id="s_punch"><output id="o_punch"></output></div>
-        <p class="hint">Keeps the hit of kicks and snares when the bass is tidied up, so drums stay punchy while boomy bass lines and muddy low mids still get cleaned. Turn it off for the plain correction.</p>
-      </section>
-
-      <section class="card" aria-label="Tuning">
-        <h2>Tuning</h2>
-        <div class="seg" id="tuning" role="group" aria-label="Tuning preset">
-          <button data-v="conservative" aria-pressed="false">Gentle</button>
-          <button data-v="balanced" aria-pressed="false">Balanced</button>
-          <button data-v="aggressive" aria-pressed="false">Bold</button>
-          <button data-v="custom" aria-pressed="false">Custom</button>
+          <section aria-label="Online extras">
+            <div class="row check"><label for="online">Online lyrics and covers</label><output id="o_online"></output><input type="checkbox" id="online"></div>
+            <p class="hint">Sends each song's title, artist, album and length to lrclib.net for the lyrics, and loads covers from Spotify. Titles from web browsers are not sent. Your audio never leaves this computer.</p>
+          </section>
         </div>
-        <p class="hint" id="tuningHint"></p>
-      </section>
+      </div>
     </div>
+
+    <section class="response glass" aria-label="Lyrics and chart">
+      <div class="top">
+        <div class="switcher" role="group" aria-label="Show">
+          <button type="button" data-dock="lyrics" aria-pressed="true">Lyrics</button>
+          <button type="button" data-dock="chart" aria-pressed="false">Chart</button>
+        </div>
+        <div class="legend" id="chartLegend" hidden><span>Playing now</span><span class="eq">Applied EQ, dB</span></div></div>
+      <div class="lyrics note" id="lyrics" tabindex="0" role="region" aria-label="Lyrics"><p>Play a song to see its lyrics.</p></div>
+      <div class="chart" id="chartView" hidden><canvas id="chart" role="img" aria-label="Live spectrum with the applied EQ curve"></canvas></div>
+    </section>
   </div>
 
   <div id="msg" role="status"></div>
-  <footer><span>Local only: this page talks to the daemon on this machine and loads nothing from the internet.</span></footer>
+  </main>
 </div>
 
 <script>
@@ -414,6 +507,47 @@ function setTuning(v) {
 $('adaptive').addEventListener('change', (e) => {
   state.bypassTouched = Date.now();
   fetch('/api/bypass/' + (e.target.checked ? 'off' : 'on'), { method: 'POST' }).catch(() => {});
+});
+
+$('online').addEventListener('change', (e) => {
+  state.onlineTouched = Date.now();
+  $('o_online').textContent = e.target.checked ? 'On' : 'Off';
+  fetch('/api/online/' + (e.target.checked ? 'on' : 'off'), { method: 'POST' }).catch(() => {});
+});
+
+// ---- accent color
+const ACCENTS = { saffron: '227,154,44', violet: '169,156,240', sky: '127,180,240', mint: '111,207,159', rose: '240,143,180' };
+const glass = (alpha) => 'rgba(' + ACCENTS[state.accent].split(',').map((c) => Math.round(20 + c * .12)) + ',' + alpha + ')';
+const accent = (alpha) => 'rgba(' + ACCENTS[state.accent] + ',' + alpha + ')';
+Object.entries(ACCENTS).forEach(([name, rgb]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.accent = name;
+  b.title = name[0].toUpperCase() + name.slice(1); b.setAttribute('aria-label', b.title);
+  b.style.setProperty('--swatch', 'rgb(' + rgb + ')');
+  b.addEventListener('click', () => {
+    state.accentTouched = Date.now();
+    applyAccent(name);
+    fetch('/api/accent/' + name, { method: 'POST' }).catch(() => {});
+  });
+  $('accents').appendChild(b);
+});
+function applyAccent(name) {
+  if (!ACCENTS[name] || state.accent === name) return;
+  state.accent = name;
+  const colors = { accent: accent(1), on: accent(.24), glow: accent(.2), glass: glass(.52), solid: glass(1) };
+  Object.entries(colors).forEach(([k, v]) => document.documentElement.style.setProperty('--' + k, v));
+  [...$('accents').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.accent === name ? 'true' : 'false'));
+  drawVisuals();
+}
+function toggleTheme(open) {
+  $('themeDialog').hidden = !open;
+  $('themeButton').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) $('accents').querySelector('[aria-pressed="true"]').focus();
+}
+$('themeButton').addEventListener('click', () => toggleTheme($('themeDialog').hidden));
+document.addEventListener('click', (e) => { if (!$('theme').contains(e.target)) toggleTheme(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('themeDialog').hidden) { toggleTheme(false); $('themeButton').focus(); }
 });
 
 // ---- driver setup
@@ -594,6 +728,74 @@ $('setupOutputSave').addEventListener('click', () => {
 setInterval(refreshDevices, 3000);
 refreshDevices();
 
+function setText(id, v) { if ($(id).textContent !== v) $(id).textContent = v; }
+// ---- lyrics and chart share the dock; lyrics come first
+const dockButtons = [...document.querySelectorAll('.switcher button')];
+dockButtons.forEach((b) => b.addEventListener('click', () => {
+  const chart = b.dataset.dock === 'chart';
+  dockButtons.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  $('lyrics').hidden = chart; $('chartView').hidden = !chart; $('chartLegend').hidden = !chart;
+  if (chart) drawChart(); else { lyr.line = -1; followLyrics(); }
+}));
+const lyr = { key: null, lines: [], synced: false, line: -1, pos: 0, at: 0, playing: false, touched: 0 };
+const LYRIC_NOTE = {
+  off: 'Online lyrics are off. Turn them on in the Output tab.',
+  none: 'Play a song to see its lyrics.',
+  loading: 'Looking for the lyrics...',
+  browser: 'Lyrics are off for media in a web browser, to keep its titles private.',
+  missing: 'No lyrics found for this song.',
+  error: 'Could not reach the lyrics service. Leungo tries again with the next song.',
+};
+function showLyrics(status, lines, synced) {
+  const box = $('lyrics'), ok = status === 'ok' && lines.length > 0;
+  lyr.lines = ok ? lines : []; lyr.synced = ok && synced; lyr.line = -1;
+  box.className = 'lyrics ' + (ok ? (synced ? 'synced' : 'plain') : 'note');
+  box.replaceChildren(...(ok ? lines.map((l) => l[1]) : [LYRIC_NOTE[status] || LYRIC_NOTE.missing]).map((t) => {
+    const p = document.createElement('p'); p.textContent = t || '\u00a0'; return p;
+  }));
+  box.scrollTop = 0;
+}
+async function syncLyrics(np) {
+  const l = np && np.lyrics, key = l ? l.key + '|' + l.status : 'none';
+  lyr.pos = np && np.position || 0; lyr.at = performance.now(); lyr.playing = !!(np && np.playing);
+  if (key === lyr.key) return;
+  lyr.key = key;
+  if (!l || l.status !== 'ok') { showLyrics(l ? l.status : 'none', []); return; }
+  try {
+    const r = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
+    if (lyr.key === key) showLyrics('ok', r.lines, r.synced && typeof np.position === 'number');
+  } catch (e) { showLyrics('error', []); }
+}
+/** Marks the line being sung and keeps it in the middle, unless the listener is scrolling. */
+function followLyrics() {
+  if (!lyr.synced || $('lyrics').hidden || state.frozen) return;
+  const t = lyr.pos + (lyr.playing ? (performance.now() - lyr.at) / 1000 : 0);
+  let i = -1; while (i + 1 < lyr.lines.length && lyr.lines[i + 1][0] <= t) i++;
+  if (i === lyr.line) return;
+  const box = $('lyrics'), old = box.children[lyr.line], now = box.children[Math.max(0, i)];
+  if (old) old.classList.remove('now');
+  lyr.line = i;
+  if (i >= 0) now.classList.add('now');
+  if (Date.now() - lyr.touched < 4000) return;
+  box.scrollTo({ top: now.offsetTop + now.offsetHeight / 2 - box.clientHeight / 2 + (i <= 0 ? parseFloat(getComputedStyle(now).paddingTop) / 2 : 0),
+    behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+}
+['wheel', 'touchmove', 'keydown'].forEach((e) => $('lyrics').addEventListener(e, () => { lyr.touched = Date.now(); }, { passive: true }));
+
+// ---- album cover in the middle of the sphere, and faded behind the page
+function syncCover(np) {
+  const url = np && np.art || '';
+  if (url === state.cover) return;
+  state.cover = url;
+  const els = [$('cover'), $('backdrop')];
+  els.forEach((el) => el.classList.remove('ready'));
+  if (!url) return;
+  const img = new Image();
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => setTimeout(() => { if (state.cover === url) els.forEach((el) => { el.src = url; el.classList.add('ready'); }); }, 250);
+  img.src = url;
+}
+
 function np_has(d) { return !!(d.nowPlaying && (d.nowPlaying.title || d.nowPlaying.artist)); }
 
 // ---- simple mode
@@ -621,23 +823,33 @@ function markStyle(v) {
   });
 }
 const SIMPLE_LABEL = { active: 'Improving your sound', analyzing: 'Listening to this song', idle: 'Waiting for music', starting: 'Starting' };
+const viewButtons = [...document.querySelectorAll('.views button')];
 function applyMode(mode) {
   document.body.classList.toggle('mode-simple', mode === 'simple');
   document.body.classList.toggle('mode-advanced', mode === 'advanced');
-  $('modeToggle').textContent = mode === 'simple' ? 'Advanced' : 'Simple';
+  viewButtons.forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode ? 'true' : 'false'));
   state.mode = mode;
 }
-$('modeToggle').addEventListener('click', () => {
-  const next = state.mode === 'simple' ? 'advanced' : 'simple';
+const pageButtons = [...document.querySelectorAll('.tabs button')];
+pageButtons.forEach((b) => b.addEventListener('click', () => {
+  pageButtons.forEach((x) => {
+    x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+    $('page-' + x.dataset.page).hidden = x !== b;
+  });
+  document.querySelector('.pages').scrollTop = 0;
+}));
+viewButtons.forEach((b) => b.addEventListener('click', () => {
   state.modeTouched = Date.now();
-  applyMode(next);
-  fetch('/api/mode/' + next, { method: 'POST' }).catch(() => {});
-});
+  applyMode(b.dataset.mode);
+  drawVisuals();
+  fetch('/api/mode/' + b.dataset.mode, { method: 'POST' }).catch(() => {});
+}));
 
 // ---- render state
 function render() {
   const d = state.data; if (!d) return;
   if (d.mode && Date.now() - (state.modeTouched || 0) > 1500) applyMode(d.mode);
+  if (Date.now() - (state.accentTouched || 0) > 1500) applyAccent(d.accent);
   renderSetup(d.setup);
   $('devices').hidden = !!d.setup;
   $('hpCard').hidden = !!d.setup;
@@ -652,16 +864,22 @@ function render() {
     : (d.state === 'active' && gliding(d)) ? 'Adjusting…'
     : ((simple ? SIMPLE_LABEL : STATE_LABEL)[d.state] || d.state);
   $('simpleStatus').textContent = bypassed ? 'Better sound is off. Switch it on to hear the difference.'
-    : (np_has(d) ? (SIMPLE_LABEL[d.state] || '') : '');
+    : '';
   if (Date.now() - state.bypassTouched > 1500) $('adaptive').checked = !bypassed;
 
   const np = d.nowPlaying;
+  syncCover(np); syncLyrics(np);
+  if (Date.now() - (state.onlineTouched || 0) > 1500) { $('online').checked = !!d.online; $('o_online').textContent = d.online ? 'On' : 'Off'; }
   if (np && (np.title || np.artist)) {
-    $('npTitle').textContent = np.title || 'Unknown title';
-    $('npSub').textContent = [np.artist, np.album].filter(Boolean).join(' · ');
+    setText('npTitle', np.title || 'Unknown title');
+    setText('npArtist', np.artist || '');
+    setText('npSub', np.album && np.album !== np.title ? np.album : '');
   } else {
-    $('npTitle').innerHTML = '<span class="empty">Nothing playing</span>';
-    $('npSub').textContent = 'Play something and leungo will start listening.';
+    setText('npTitle', d.state === 'idle' || d.state === 'starting' ? 'Nothing playing' : 'Playing now');
+    setText('npArtist', '');
+    setText('npSub', d.state === 'idle' || d.state === 'starting'
+      ? 'Play something and Leungo will start listening.'
+      : 'This player does not report a track name.');
   }
   $('chipStyle').hidden = !d.archetype;
   if (d.archetype) $('styleName').textContent = STYLE_NAME[d.archetype] || d.archetype;
@@ -670,7 +888,6 @@ function render() {
   if (hasRel) {
     const pct = Math.round(d.reliability * 100);
     $('relPct').textContent = pct + '%';
-    $('relBar').style.width = pct + '%';
   }
   $('tracks').textContent = d.tracks;
   $('msg').textContent = d.message || '';
@@ -684,7 +901,7 @@ function render() {
     renderOutputs();
     markStyle(d.sound);
   }
-  drawChart();
+  if (!state.frozen) drawVisuals();
 }
 
 // ---- chart
@@ -706,15 +923,16 @@ function fit(canvas) {
 }
 function drawChart() {
   const d = state.data; if (!d) return;
+  if ($('chartView').hidden) return;
   const { ctx, w, h } = fit($('chart'));
-  const padL = 38, padR = 46, padT = 10, padB = 26;
+  const padL = 4, padR = 34, padT = 8, padB = 22;
   const pw = w - padL - padR, ph = h - padT - padB;
   const X = (f) => padL + pw * (Math.log(f / F_LO) / Math.log(F_HI / F_LO));
   ctx.clearRect(0, 0, w, h);
   ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
 
   // grid
-  ctx.strokeStyle = '#222622'; ctx.lineWidth = 1; ctx.fillStyle = '#8a9186';
+  ctx.strokeStyle = 'rgba(243,241,250,.07)'; ctx.lineWidth = 1; ctx.fillStyle = '#a9a8ad';
   [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach((f) => {
     const x = Math.round(X(f)) + .5;
     ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
@@ -725,9 +943,9 @@ function drawChart() {
   const Y = (g) => padT + ph * (0.5 - g / (2 * EQ));
   [-12, -6, 0, 6, 12].forEach((g) => {
     const y = Math.round(Y(g)) + .5;
-    ctx.strokeStyle = g === 0 ? '#3d3726' : '#222622';
+    ctx.strokeStyle = g === 0 ? 'rgba(243,241,250,.22)' : 'rgba(243,241,250,.07)';
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
-    ctx.fillStyle = '#8a9186'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#a9a8ad'; ctx.textAlign = 'left';
     ctx.fillText((g > 0 ? '+' : '') + g, padL + pw + 8, y);
   });
 
@@ -741,11 +959,11 @@ function drawChart() {
     sp.forEach((p, i) => { const x = X(p[0]), y = SY(p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.lineTo(X(sp[sp.length - 1][0]), padT + ph); ctx.lineTo(X(sp[0][0]), padT + ph); ctx.closePath();
     const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
-    grad.addColorStop(0, 'rgba(246,247,242,.34)'); grad.addColorStop(1, 'rgba(246,247,242,.04)');
+    grad.addColorStop(0, 'rgba(243,241,250,.3)'); grad.addColorStop(1, 'rgba(243,241,250,.03)');
     ctx.fillStyle = grad; ctx.fill();
     ctx.beginPath();
     sp.forEach((p, i) => { const x = X(p[0]), y = SY(p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.strokeStyle = 'rgba(246,247,242,.7)'; ctx.lineWidth = 1.25; ctx.stroke();
+    ctx.strokeStyle = 'rgba(243,241,250,.65)'; ctx.lineWidth = 1.25; ctx.stroke();
   }
 
   // EQ curve + band handles: solid is what plays now, dashed is where it's heading
@@ -764,20 +982,101 @@ function drawChart() {
   if (gains.length && gains.length === freqs.length) {
     if (target.length === gains.length && maxGap(gains, target) > 0.1) {
       curve(target);
-      ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(227,154,44,.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = accent(.5); ctx.lineWidth = 1.5; ctx.stroke();
       ctx.setLineDash([]);
     }
     curve(gains);
-    ctx.strokeStyle = '#e39a2c'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = accent(1); ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
     gains.forEach((g, j) => {
       const x = X(freqs[j]), y = Y(Math.max(-EQ, Math.min(EQ, g)));
       ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI);
-      ctx.fillStyle = '#e39a2c'; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = '#151815'; ctx.stroke();
+      ctx.fillStyle = accent(1); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#151517'; ctx.stroke();
     });
   }
 }
-window.addEventListener('resize', drawChart);
+// ---- listening sphere: the live spectrum as rays, and around it the EQ curve
+// with one dot per band. Outside the dashed ring is a boost, inside a cut.
+const RAYS = 96;
+const rays = new Array(RAYS).fill(0);
+const rayFreq = (i) => F_LO * Math.pow(F_HI / F_LO, (i + .5) / RAYS);
+/** Level 0 to 1 per ray, averaged over the ray's share of the spectrum. */
+function rayTargets(sp) {
+  if (!sp || sp.length < 3) return new Array(RAYS).fill(0);
+  let mx = -Infinity; sp.forEach((p) => { if (p[1] > mx) mx = p[1]; });
+  const level = (db) => Math.max(0, Math.min(1, (db - (mx - 60)) / 60));
+  const first = sp[0][0], last = sp[sp.length - 1][0];
+  return rays.map((_, i) => {
+    const f = rayFreq(i);
+    if (f < first || f > last) return 0;
+    let j = 1; while (j < sp.length - 1 && sp[j][0] < f) j++;
+    const [f0, d0] = sp[j - 1], [f1, d1] = sp[j];
+    return level(d0 + (d1 - d0) * (f1 > f0 ? Math.max(0, Math.min(1, (f - f0) / (f1 - f0))) : 0));
+  });
+}
+function fmtGain(g) { const r = Math.round(g * 10) / 10; return r === 0 ? '0' : (r > 0 ? '+' : '') + r.toFixed(1); }
+function drawOrb() {
+  const d = state.data; if (!d) return;
+  const { ctx, w, h } = fit($('orb'));
+  if (w < 120 || h < 120) return;
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 30, ZERO = R * .8, SWING = R * .17;
+  // a gap at the top keeps the lowest and highest frequencies apart
+  const angle = (f) => -Math.PI / 2 + (.03 + .94 * Math.log(f / F_LO) / Math.log(F_HI / F_LO)) * 2 * Math.PI;
+  const at = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  ctx.clearRect(0, 0, w, h);
+
+  const ball = ctx.createRadialGradient(cx - R * .35, cy - R * .45, 0, cx, cy, R);
+  ball.addColorStop(0, accent(.3)); ball.addColorStop(.6, accent(.08)); ball.addColorStop(1, accent(.13));
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = ball; ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(243,241,250,.18)'; ctx.stroke();
+
+  const cover = $('cover'), side = Math.round(R * .7) + 'px';
+  if (cover.style.width !== side) cover.style.width = cover.style.height = side;
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, R * .013);
+  rays.forEach((v, i) => {
+    const a = angle(rayFreq(i)), [x0, y0] = at(a, R * .39), [x1, y1] = at(a, R * (.4 + .24 * v));
+    ctx.strokeStyle = 'rgba(243,241,250,' + (.22 + .6 * v).toFixed(2) + ')';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  });
+
+  ctx.setLineDash([1, 6]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(243,241,250,.45)';
+  ctx.beginPath(); ctx.arc(cx, cy, ZERO, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+
+  const off = !!d.bypassed, freqs = d.bandFreqs || [], gains = state.shown || d.gains || [];
+  let note = 'Waiting for music';
+  if (gains.length && gains.length === freqs.length) {
+    const reach = (g) => ZERO + SWING * Math.max(-1, Math.min(1, (off ? 0 : g) / 6));
+    const colour = off ? '#a9a8ad' : accent(1);
+    ctx.beginPath();
+    for (let i = 0; i <= 200; i++) {
+      const f = F_LO * Math.pow(F_HI / F_LO, i / 200);
+      let g = 0; for (let j = 0; j < gains.length; j++) g += peakDb(f, freqs[j], gains[j], Q);
+      const [x, y] = at(angle(f), reach(g));
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.strokeStyle = colour; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    gains.forEach((g, i) => {
+      const a = angle(freqs[i]), [x, y] = at(a, reach(g)), [lx, ly] = at(a, R + 17);
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.fillStyle = colour; ctx.fill();
+      ctx.fillStyle = '#a9a8ad'; ctx.fillText(freqs[i] >= 1000 ? (freqs[i] / 1000) + 'k' : String(freqs[i]), lx, ly - 6);
+      ctx.fillStyle = '#f3f1fa'; ctx.fillText(off ? '0' : fmtGain(g), lx, ly + 7);
+    });
+    note = off ? 'Better sound is off, so no band is changed.' : 'Outside the ring is a boost, inside a cut.';
+    const spoken = 'EQ bands: ' + freqs.map((f, i) => f + ' Hz ' + (off ? '0' : fmtGain(gains[i])) + ' dB').join(', ');
+    if ($('orb').getAttribute('aria-label') !== spoken) $('orb').setAttribute('aria-label', spoken);
+  }
+  setText('orbNote', state.frozen ? 'Visuals paused. Your sound is still being processed.' : note);
+}
+$('freeze').addEventListener('click', () => {
+  state.frozen = !state.frozen;
+  $('freeze').textContent = state.frozen ? 'Resume visuals' : 'Pause visuals';
+  setText('orbNote', 'Visuals paused. Your sound is still being processed.');
+  if (!state.frozen) drawVisuals();
+});
+function drawVisuals() { drawChart(); drawOrb(); }
+window.addEventListener('resize', drawVisuals);
+
 
 function maxGap(a, b) { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; }
 function liveOf(d) { const l = d.liveGains || []; return l.length === (d.gains || []).length ? l : (d.gains || []); }
@@ -786,21 +1085,33 @@ function gliding(d) { return maxGap(liveOf(d), d.gains || []) > 0.1; }
 // the engine steps every 0.2 s and we poll every 0.25 s, so ease the drawn
 // curve toward the live one to hide the steps
 let lastFrame = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function animate(t) {
+  if (t - lastFrame < 30) { requestAnimationFrame(animate); return; }
   const d = state.data;
   if (d) {
     const live = liveOf(d);
     const dt = lastFrame ? Math.min(0.1, (t - lastFrame) / 1000) : 0;
     if (!state.shown || state.shown.length !== live.length) state.shown = live.slice();
-    const k = 1 - Math.exp(-dt / 0.15);
+    const k = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 0.15);
     let moved = false;
     for (let i = 0; i < live.length; i++) {
       const step = (live[i] - state.shown[i]) * k;
       if (Math.abs(live[i] - state.shown[i]) > 0.005) moved = true;
       state.shown[i] += step;
     }
-    if (moved) drawChart();
+    if (!state.frozen) {
+      const want = rayTargets(d.spectrum), kr = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / .12);
+      let stirred = false;
+      for (let i = 0; i < RAYS; i++) {
+        if (Math.abs(want[i] - rays[i]) > .004) stirred = true;
+        rays[i] += (want[i] - rays[i]) * kr;
+      }
+      if (moved) drawChart();
+      if (moved || stirred) drawOrb();
+    }
   }
+  followLyrics();
   lastFrame = t;
   requestAnimationFrame(animate);
 }
@@ -877,7 +1188,7 @@ async function poll() {
   }
 }
 window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/bye'); } catch (e) {} });
-renderOutputs(); setTuning('balanced');
+renderOutputs(); setTuning('balanced'); applyAccent('saffron');
 poll(); setInterval(poll, 250);
 </script>
 </body>

@@ -17,6 +17,8 @@ pub fn track(app: &str, title: &str, artist: &str, album: &str) -> Option<(Strin
             title: title.to_string(),
             artist: artist.to_string(),
             album: album.to_string(),
+            from_browser: crate::is_browser(&app),
+            ..Default::default()
         },
     ))
 }
@@ -98,6 +100,13 @@ mod tests {
         let (sig, np) = track("Spotify.exe", "Not Like Us", "Kendrick Lamar", "GNX").unwrap();
         assert_eq!(sig, "spotify:Not Like Us|Kendrick Lamar|GNX");
         assert_eq!(np.artist, "Kendrick Lamar");
+        assert!(!np.from_browser);
+        assert!(
+            track("chrome.exe", "A video", "", "")
+                .unwrap()
+                .1
+                .from_browser
+        );
     }
 
     #[test]

@@ -20,7 +20,20 @@ pub const TARGET_NAME: &str = "Harman in-ear 2019 + 4 dB bass";
 pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Option<String>>;
 
 pub fn http_get(url: &str) -> Result<Option<String>> {
-    match ureq::get(url).call() {
+    read_response(url, ureq::get(url).call())
+}
+
+/// Like `http_get`, but gives up after `limit`.
+pub fn http_get_within(url: &str, limit: Duration) -> Result<Option<String>> {
+    let request = ureq::get(url).config().timeout_global(Some(limit)).build();
+    read_response(url, request.call())
+}
+
+fn read_response(
+    url: &str,
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<Option<String>> {
+    match response {
         Ok(mut r) => Ok(Some(
             r.body_mut()
                 .read_to_string()
