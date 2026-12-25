@@ -12,6 +12,10 @@ The live spectrum as rays, and around it the EQ curve with one dot per band,
 pushed out for a boost and pulled in for a cut. Real values only. The album
 cover sits in the middle, like the label on a record.
 
+## Backdrop
+The same cover fills the window behind everything, blurred, darkened and faded,
+so each song colours the page and the text stays readable on a white cover.
+
 ## Glass
 Asked for by the owner. Only two surfaces have it, so it marks what floats: the
 settings panel and the graph dock. Two still lights sit behind them, because

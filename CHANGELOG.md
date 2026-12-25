@@ -10,8 +10,8 @@ has not been verified on all hardware; please report problems.
   settings in Sound, Headphones and Output tabs.
 - Lyrics in the dashboard, following the song on macOS, with the chart one click
   away. They come from LRCLIB, which is sent each song's title, artist, album
-  and length. Spotify album covers show in the middle of the sphere. Both can
-  be switched off in the Output tab.
+  and length. Spotify album covers show in the middle of the sphere and
+  faded behind the whole page. Both can be switched off in the Output tab.
 
 ## v0.3.0
 
