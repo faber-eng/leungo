@@ -51,6 +51,7 @@ pub fn parse_output(out: &str) -> Option<(String, NowPlaying)> {
             duration_s: duration.map(|d| if source == "spotify" { d / 1000.0 } else { d }),
             position: position.map(|p| (p, std::time::Instant::now())),
             playing,
+            from_browser: false,
         },
     ))
 }

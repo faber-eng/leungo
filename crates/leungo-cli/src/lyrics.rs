@@ -45,6 +45,10 @@ impl Lyrics {
             *g = Inner::default();
             return json!({ "key": key, "status": if online { "missing" } else { "off" } });
         }
+        if np.from_browser {
+            *g = Inner::default();
+            return json!({ "key": key, "status": "browser" });
+        }
         if g.key != key {
             *g = Inner {
                 key: key.clone(),
@@ -238,6 +242,17 @@ mod tests {
     fn nothing_is_looked_up_while_switched_off() {
         let l = Lyrics::default();
         assert_eq!(l.track(&song(), false)["status"], "off");
+        assert_eq!(l.inner.lock().unwrap().key, "");
+    }
+
+    #[test]
+    fn a_title_from_a_browser_is_never_looked_up() {
+        let l = Lyrics::default();
+        let video = NowPlaying {
+            from_browser: true,
+            ..song()
+        };
+        assert_eq!(l.track(&video, true)["status"], "browser");
         assert_eq!(l.inner.lock().unwrap().key, "");
     }
 }

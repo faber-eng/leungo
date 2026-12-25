@@ -28,6 +28,37 @@ pub struct NowPlaying {
     /// Seconds into the song, and when that was read.
     pub position: Option<(f64, Instant)>,
     pub playing: bool,
+    /// The title may name any web video, so it is never sent anywhere.
+    pub from_browser: bool,
+}
+
+const BROWSERS: [&str; 17] = [
+    "browser",
+    "chrome",
+    "chromium",
+    "firefox",
+    "mozilla",
+    "msedge",
+    "microsoftedge",
+    "brave",
+    "opera",
+    "vivaldi",
+    "safari",
+    "librewolf",
+    "waterfox",
+    "floorp",
+    "epiphany",
+    "falkon",
+    "konqueror",
+];
+
+/// Whether a Windows app id or an MPRIS bus name belongs to a web browser.
+/// Firefox on Windows reports a 16-digit hash of its install path as its id.
+pub fn is_browser(id: &str) -> bool {
+    let id = id.to_lowercase();
+    let hash = id.split(';').next().unwrap_or("");
+    BROWSERS.iter().any(|b| id.contains(b))
+        || (hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 impl NowPlaying {
@@ -71,4 +102,32 @@ pub fn spawn_with_now_playing() -> Result<(Receiver<String>, NowPlayingHandle)> 
 /// Like `spawn_with_now_playing` without the display handle.
 pub fn spawn() -> Result<Receiver<String>> {
     spawn_with_now_playing().map(|(rx, _)| rx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_browser;
+
+    #[test]
+    fn browsers_are_told_from_music_apps() {
+        for id in [
+            "chrome.exe",
+            "MSEdge",
+            "308046B0AF4A39CB",
+            "308046B0AF4A39CB;PrivateBrowsingAUMID",
+            "org.mpris.MediaPlayer2.firefox.instance_1_42",
+            "org.mpris.MediaPlayer2.chromium.instance7",
+            "org.mpris.MediaPlayer2.plasma-browser-integration",
+        ] {
+            assert!(is_browser(id), "{id}");
+        }
+        for id in [
+            "Spotify.exe",
+            "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+            "org.mpris.MediaPlayer2.spotify",
+            "org.mpris.MediaPlayer2.vlc",
+        ] {
+            assert!(!is_browser(id), "{id}");
+        }
+    }
 }

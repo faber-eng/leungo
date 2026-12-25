@@ -407,7 +407,7 @@
   </section>
           <section aria-label="Online extras">
             <div class="row check"><label for="online">Online lyrics and covers</label><output id="o_online"></output><input type="checkbox" id="online"></div>
-            <p class="hint">Sends each song's title, artist, album and length to lrclib.net for the lyrics, and loads covers from Spotify. Your audio never leaves this computer.</p>
+            <p class="hint">Sends each song's title, artist, album and length to lrclib.net for the lyrics, and loads covers from Spotify. Titles from web browsers are not sent. Your audio never leaves this computer.</p>
           </section>
         </div>
       </div>
@@ -742,6 +742,7 @@ const LYRIC_NOTE = {
   off: 'Online lyrics are off. Turn them on in the Output tab.',
   none: 'Play a song to see its lyrics.',
   loading: 'Looking for the lyrics...',
+  browser: 'Lyrics are off for media in a web browser, to keep its titles private.',
   missing: 'No lyrics found for this song.',
   error: 'Could not reach the lyrics service. Leungo tries again with the next song.',
 };

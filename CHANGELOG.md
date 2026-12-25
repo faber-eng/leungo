@@ -3,15 +3,16 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
-## Unreleased
+## v0.4.0
 
 - A redesigned dashboard that fits one screen: a large now-playing title, a
   sphere showing the live spectrum and what each EQ band is doing, and the
   settings in Sound, Headphones and Output tabs.
 - Lyrics in the dashboard, following the song on macOS, with the chart one click
   away. They come from LRCLIB, which is sent each song's title, artist, album
-  and length. Spotify album covers show in the middle of the sphere and
-  faded behind the whole page. Both can be switched off in the Output tab.
+  and length; titles from web browsers are not sent. Spotify album covers show
+  in the middle of the sphere and faded behind the whole page. Both can be
+  switched off in the Output tab.
 - The accent color is now the saffron of the logo. The theme button at the top
   right offers four others: violet, sky, mint and rose. The glass follows it.
 
