@@ -601,6 +601,10 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
             let body = serde_json::to_vec(&state_json(shared)).unwrap_or_default();
             respond(&mut stream, 200, "application/json", &body);
         }
+        ("GET", "/api/cover") => match playing(shared).and_then(|n| n.cover) {
+            Some(c) => respond(&mut stream, 200, c.mime, &c.bytes),
+            None => respond(&mut stream, 404, "text/plain", b"no cover"),
+        },
         ("GET", "/api/lyrics") => {
             let body = serde_json::to_vec(&shared.lyrics.body()).unwrap_or_default();
             respond(&mut stream, 200, "application/json", &body);
@@ -869,26 +873,35 @@ fn setup_json(setup: &SetupShared) -> serde_json::Value {
     })
 }
 
+fn playing(shared: &GuiShared) -> Option<leungo_players::NowPlaying> {
+    shared.now_playing.as_ref()?.lock().ok()?.clone()
+}
+
+/// A cover the system handed over is served from here; one behind an address
+/// is a download, so it needs the online switch.
+fn cover_address(n: &leungo_players::NowPlaying, online: bool) -> Option<String> {
+    match &n.cover {
+        Some(c) => Some(format!("/api/cover?v={}", c.id())),
+        None => n.art_url.clone().filter(|_| online),
+    }
+}
+
 fn state_json(shared: &GuiShared) -> serde_json::Value {
     let status = shared.status.lock().unwrap().clone();
     let spectrum = shared.spectrum.lock().unwrap().clone();
     let spectrum: Vec<[f64; 2]> = spectrum.iter().map(|(f, db)| [*f, *db]).collect();
     let online = paths::load_online_extras();
-    let now_playing = shared
-        .now_playing
-        .as_ref()
-        .and_then(|h| h.lock().ok().and_then(|n| n.clone()))
-        .map(|n| {
-            json!({
-                "title": n.title,
-                "artist": n.artist,
-                "album": n.album,
-                "art": n.art_url.as_ref().filter(|_| online),
-                "playing": n.playing,
-                "position": n.position_now(),
-                "lyrics": shared.lyrics.track(&n, online),
-            })
-        });
+    let now_playing = playing(shared).map(|n| {
+        json!({
+            "title": n.title,
+            "artist": n.artist,
+            "album": n.album,
+            "art": cover_address(&n, online),
+            "playing": n.playing,
+            "position": n.position_now(),
+            "lyrics": shared.lyrics.track(&n, online),
+        })
+    });
     json!({
         "nowPlaying": now_playing,
         "tuning": status.tuning,
@@ -923,7 +936,24 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{percent_decode, pick_app_browser, sound_json};
+    use super::{cover_address, percent_decode, pick_app_browser, sound_json};
+    use leungo_players::{Cover, NowPlaying};
+
+    #[test]
+    fn only_a_cover_from_the_network_needs_the_online_switch() {
+        let remote = NowPlaying {
+            art_url: Some("https://i.scdn.co/image/abc".into()),
+            ..Default::default()
+        };
+        assert_eq!(cover_address(&remote, true), remote.art_url);
+        assert_eq!(cover_address(&remote, false), None);
+        let local = NowPlaying {
+            cover: Cover::from_bytes(b"\xFF\xD8\xFF".to_vec()).map(Into::into),
+            ..Default::default()
+        };
+        let address = cover_address(&local, false).unwrap();
+        assert!(address.starts_with("/api/cover?v="));
+    }
 
     #[test]
     fn decodes_device_names_from_a_query() {

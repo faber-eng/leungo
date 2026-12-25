@@ -537,7 +537,7 @@ biquads, with smoothed gain changes) and plays to the real output.
 - **Setup:** Equalizer APO counts as installed when its registry entry and
   `EqualizerAPO.dll` exist, and as on for a device when its CLSID is among
   that endpoint's `FxProperties` in the registry.
-- **Track ids:** the system media controls (`GlobalSystemMediaTransportControlsSessionManager`), polled once a second.
+- **Track ids:** the system media controls (`GlobalSystemMediaTransportControlsSessionManager`), polled once a second. The cover is their thumbnail, served to the dashboard from `/api/cover`.
 
 ## Configuration
 
