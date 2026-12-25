@@ -159,6 +159,25 @@ pub fn save_ui_mode(mode: &str) -> Result<()> {
     save_ui("mode", mode.into())
 }
 
+/// Accent colors of the dashboard. The first one, from the logo, is the default.
+const ACCENTS: [&str; 5] = ["saffron", "violet", "sky", "mint", "rose"];
+
+fn known_accent(name: &str) -> Option<&'static str> {
+    ACCENTS.into_iter().find(|a| *a == name)
+}
+
+pub fn load_accent() -> &'static str {
+    load_ui()["accent"]
+        .as_str()
+        .and_then(known_accent)
+        .unwrap_or(ACCENTS[0])
+}
+
+pub fn save_accent(name: &str) -> Result<()> {
+    let accent = known_accent(name).with_context(|| format!("unknown accent {name}"))?;
+    save_ui("accent", accent.into())
+}
+
 fn save_ui(key: &str, value: serde_json::Value) -> Result<()> {
     let mut ui = load_ui();
     ui[key] = value;
@@ -210,6 +229,13 @@ mod tests {
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");
         apply_choice_json(&mut cfg, "not json");
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");
+    }
+
+    #[test]
+    fn only_listed_accents_are_accepted() {
+        assert_eq!(known_accent("violet"), Some("violet"));
+        assert_eq!(known_accent("red;}"), None);
+        assert!(save_accent("nope").is_err());
     }
 
     fn tmp(name: &str) -> PathBuf {

@@ -672,6 +672,13 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
                 respond(&mut stream, 400, "text/plain", b"unknown mode");
             }
         }
+        ("POST", p) if p.starts_with("/api/accent/") => {
+            if paths::save_accent(&p["/api/accent/".len()..]).is_ok() {
+                respond(&mut stream, 200, "application/json", b"{\"ok\":true}");
+            } else {
+                respond(&mut stream, 400, "text/plain", b"could not save the accent");
+            }
+        }
         ("POST", "/api/setup/install") => match &shared.setup {
             Some(setup) => {
                 start_install(setup);
@@ -908,6 +915,7 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
         "page": page_id(),
         "playingTo": shared.active,
         "mode": paths::load_ui_mode(),
+        "accent": paths::load_accent(),
         "online": online,
         "headphones": shared.headphones.state(),
     })

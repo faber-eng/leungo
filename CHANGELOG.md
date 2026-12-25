@@ -12,6 +12,8 @@ has not been verified on all hardware; please report problems.
   away. They come from LRCLIB, which is sent each song's title, artist, album
   and length. Spotify album covers show in the middle of the sphere and
   faded behind the whole page. Both can be switched off in the Output tab.
+- The accent color is now the saffron of the logo. The theme button at the top
+  right offers four others: violet, sky, mint and rose.
 
 ## v0.3.0
 

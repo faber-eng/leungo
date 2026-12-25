@@ -26,11 +26,12 @@ glass with nothing behind it is just grey. Reduced transparency makes both solid
 |---|---|---|
 | Background | `#0d0b16` | violet near-black, from the reference |
 | Text / secondary / hint | `#f3f1fa` / `#c0bad4` / `#aaa3bf` | AA on the brightest part of the glass |
-| Accent | `#a99cf0` | artist, selection, the EQ, the main switch |
+| Accent | `#e39a2c` (default) | the logo's saffron: artist, selection, the EQ, the main switch |
 | Error | `#f0958a` | state only |
 
-Violet is the owner's choice over antislop R-01. The app icon keeps its saffron;
-the logo in the page is the one-colour version.
+The theme button at the top right offers violet, sky, mint and rose as well. The
+list is fixed so that each accent stays readable. The violet background is the
+owner's choice over antislop R-01. The logo in the page is the one-colour version.
 
 ## Type
 The system face, so the page stays offline. Weight 300 and large for the track
