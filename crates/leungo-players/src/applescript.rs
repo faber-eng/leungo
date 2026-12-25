@@ -47,6 +47,7 @@ pub fn parse_output(out: &str) -> Option<(String, NowPlaying)> {
             artist: artist.to_string(),
             album: album.to_string(),
             art_url,
+            cover: None,
             // Spotify reports milliseconds, Music seconds
             duration_s: duration.map(|d| if source == "spotify" { d / 1000.0 } else { d }),
             position: position.map(|p| (p, std::time::Instant::now())),

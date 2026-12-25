@@ -407,7 +407,7 @@
   </section>
           <section aria-label="Online extras">
             <div class="row check"><label for="online">Online lyrics and covers</label><output id="o_online"></output><input type="checkbox" id="online"></div>
-            <p class="hint">Sends each song's title, artist, album and length to lrclib.net for the lyrics, and loads covers from Spotify. Titles from web browsers are not sent. Your audio never leaves this computer.</p>
+            <p class="hint">Sends each song's title, artist, album and length to lrclib.net for the lyrics, and on a Mac loads covers from Spotify. Titles from web browsers are not sent. Your audio never leaves this computer.</p>
           </section>
         </div>
       </div>
@@ -783,6 +783,18 @@ function followLyrics() {
 ['wheel', 'touchmove', 'keydown'].forEach((e) => $('lyrics').addEventListener(e, () => { lyr.touched = Date.now(); }, { passive: true }));
 
 // ---- album cover in the middle of the sphere, and faded behind the page
+/** Spotify gives Windows a 300 px image: the cover at 234 px, clear margins and its logo below. */
+function withoutSpotifyFrame(img) {
+  if (img.naturalWidth !== 300 || img.naturalHeight !== 300) return img.src;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = 300;
+  g.drawImage(img, 0, 0);
+  const clear = (x, y) => g.getImageData(x, y, 1, 1).data[3] === 0;
+  if (![[10, 100], [290, 100], [10, 290], [290, 290]].every(([x, y]) => clear(x, y))) return img.src;
+  c.width = c.height = 232;
+  g.drawImage(img, 34, 1, 232, 232, 0, 0, 232, 232);
+  return c.toDataURL();
+}
 function syncCover(np) {
   const url = np && np.art || '';
   if (url === state.cover) return;
@@ -792,7 +804,10 @@ function syncCover(np) {
   if (!url) return;
   const img = new Image();
   img.referrerPolicy = 'no-referrer';
-  img.onload = () => setTimeout(() => { if (state.cover === url) els.forEach((el) => { el.src = url; el.classList.add('ready'); }); }, 250);
+  img.onload = () => {
+    const src = url.startsWith('/api/') ? withoutSpotifyFrame(img) : url;
+    setTimeout(() => { if (state.cover === url) els.forEach((el) => { el.src = src; el.classList.add('ready'); }); }, 250);
+  };
   img.src = url;
 }
 

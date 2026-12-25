@@ -11,4 +11,4 @@ tracing = { workspace = true }
 zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Foundation", "Media_Control"] }
+windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams"] }

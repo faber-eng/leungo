@@ -167,7 +167,8 @@ network for two things:
   sees those requests, including the model name.
 - **Lyrics and covers:** while the dashboard is open, it sends the title,
   artist, album and length of each song to [LRCLIB](https://lrclib.net) to look
-  up lyrics, and on macOS it loads the album cover from Spotify's image server.
+  up lyrics, and on macOS it loads the album cover from Spotify's image server. On Windows
+  the cover comes from the system media controls, without the network.
   Titles of media in the web browsers Leungo recognizes are not sent.
   Switch this off with **Online lyrics and covers** in the Output tab.
 
