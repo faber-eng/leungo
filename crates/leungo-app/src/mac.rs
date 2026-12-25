@@ -277,7 +277,7 @@ pub fn run() {
         .with_inner_size(LogicalSize::new(1160.0, 760.0))
         // the title bar takes the page's background, so the two read as one
         .with_theme(Some(Theme::Dark))
-        .with_background_color((13, 11, 22, 255))
+        .with_background_color((13, 13, 14, 255))
         .with_titlebar_transparent(true)
         .with_title_hidden(true)
         .with_min_inner_size(LogicalSize::new(420.0, 480.0))

@@ -1,7 +1,7 @@
 # Design: the Leungo dashboard
 
 Audience: people listening on headphones, not audio engineers. Direction: a
-reference supplied by the owner (dark violet, light large type, a sphere as the
+reference supplied by the owner (dark, light large type, a sphere as the
 centrepiece), applied to the features Leungo has.
 
 Dials (antislop): ENERGY 2, RHYTHM 2, MOTION 2. Web: variance 6, motion 4,
@@ -24,14 +24,15 @@ glass with nothing behind it is just grey. Reduced transparency makes both solid
 ## Palette
 | Role | Hex | Why |
 |---|---|---|
-| Background | `#0d0b16` | violet near-black, from the reference |
-| Text / secondary / hint | `#f3f1fa` / `#c0bad4` / `#aaa3bf` | AA on the brightest part of the glass |
+| Background | `#0d0d0e` | neutral near-black, so the cover and the accent bring the colour |
+| Text / secondary / hint | `#f3f1fa` / `#c2c1c6` / `#a9a8ad` | AA on the brightest part of the glass |
 | Accent | `#e39a2c` (default) | the logo's saffron: artist, selection, the EQ, the main switch |
 | Error | `#f0958a` | state only |
 
 The theme button at the top right offers violet, sky, mint and rose as well. The
-list is fixed so that each accent stays readable. The violet background is the
-owner's choice over antislop R-01. The logo in the page is the one-colour version.
+list is fixed so that each accent stays readable. The glass
+and the two lights take the accent; the background and greys are neutral. The
+logo in the page is the one-colour version.
 
 ## Type
 The system face, so the page stays offline. Weight 300 and large for the track

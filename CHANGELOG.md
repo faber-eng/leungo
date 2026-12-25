@@ -13,7 +13,7 @@ has not been verified on all hardware; please report problems.
   and length. Spotify album covers show in the middle of the sphere and
   faded behind the whole page. Both can be switched off in the Output tab.
 - The accent color is now the saffron of the logo. The theme button at the top
-  right offers four others: violet, sky, mint and rose.
+  right offers four others: violet, sky, mint and rose. The glass follows it.
 
 ## v0.3.0
 
