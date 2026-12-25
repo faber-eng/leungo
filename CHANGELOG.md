@@ -3,7 +3,7 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
-## Unreleased
+## v0.4.1
 
 - Album covers show on Windows too, in the middle of the sphere and behind the
   page. They come from the Windows media controls, so nothing is downloaded.
