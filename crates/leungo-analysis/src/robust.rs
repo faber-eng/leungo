@@ -230,7 +230,7 @@ impl BandTracker {
                 total += x;
             }
         }
-        (total > 0.0).then(|| excess / total)
+        (total > 0.0).then_some(excess / total)
     }
 }
 
