@@ -23,6 +23,16 @@ pub fn track(app: &str, title: &str, artist: &str, album: &str) -> Option<(Strin
     ))
 }
 
+/// Seconds into the song and its length, from a position that was right
+/// `age_s` ago. `None` when the player reports no timeline.
+pub fn timeline(position_s: f64, end_s: f64, age_s: f64, playing: bool) -> Option<(f64, f64)> {
+    if end_s <= 0.0 {
+        return None;
+    }
+    let moved = if playing { age_s.max(0.0) } else { 0.0 };
+    Some(((position_s + moved).clamp(0.0, end_s), end_s))
+}
+
 #[cfg(windows)]
 pub use imp::spawn_with_now_playing;
 
@@ -33,8 +43,9 @@ mod imp {
     use anyhow::{Context, Result};
     use std::sync::mpsc::{Receiver, channel};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
     use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSession as Session,
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionMediaProperties as MediaProperties,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
@@ -45,6 +56,22 @@ mod imp {
     /// has none or still gives the last song's.
     const COVER_POLLS: u32 = 10;
     const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
+
+    const TICKS_PER_S: f64 = 1e7;
+    /// Windows counts from 1601.
+    const UNIX_EPOCH_S: f64 = 11_644_473_600.0;
+
+    fn read_timeline(session: &Session, playing: bool) -> Option<(f64, f64)> {
+        let t = session.GetTimelineProperties().ok()?;
+        let updated = t.LastUpdatedTime().ok()?.UniversalTime as f64 / TICKS_PER_S - UNIX_EPOCH_S;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+        timeline(
+            t.Position().ok()?.Duration as f64 / TICKS_PER_S,
+            t.EndTime().ok()?.Duration as f64 / TICKS_PER_S,
+            now.as_secs_f64() - updated,
+            playing,
+        )
+    }
 
     fn read_cover(props: &MediaProperties) -> Option<Cover> {
         let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
@@ -61,23 +88,26 @@ mod imp {
 
     fn query(manager: &Manager) -> Option<(String, NowPlaying, MediaProperties)> {
         let session = manager.GetCurrentSession().ok()?;
-        let playing = session
-            .GetPlaybackInfo()
-            .and_then(|i| i.PlaybackStatus())
-            .is_ok_and(|s| s == PlaybackStatus::Playing || s == PlaybackStatus::Paused);
-        if !playing {
+        let status = session.GetPlaybackInfo().ok()?.PlaybackStatus().ok()?;
+        let playing = status == PlaybackStatus::Playing;
+        if !playing && status != PlaybackStatus::Paused {
             return None;
         }
         let props = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
         let text = |v: windows::core::Result<windows::core::HSTRING>| {
             v.map(|s| s.to_string()).unwrap_or_default()
         };
-        let (sig, info) = track(
+        let (sig, mut info) = track(
             &text(session.SourceAppUserModelId()),
             &text(props.Title()),
             &text(props.Artist()),
             &text(props.AlbumTitle()),
         )?;
+        info.playing = playing;
+        if let Some((position, length)) = read_timeline(&session, playing) {
+            info.position = Some((position, Instant::now()));
+            info.duration_s = Some(length);
+        }
         Some((sig, info, props))
     }
 
@@ -94,13 +124,17 @@ mod imp {
                 let mut last: Option<String> = None;
                 let mut cover_polls = 0;
                 loop {
-                    if let Some((sig, info, props)) = query(&manager) {
-                        if last.as_deref() != Some(sig.as_str()) {
+                    if let Some((sig, mut info, props)) = query(&manager) {
+                        let changed = last.as_deref() != Some(sig.as_str());
+                        if let Ok(mut n) = shared.lock() {
+                            if !changed {
+                                info.cover = n.take().and_then(|n| n.cover);
+                            }
+                            *n = Some(info);
+                        }
+                        if changed {
                             last = Some(sig.clone());
                             cover_polls = COVER_POLLS;
-                            if let Ok(mut n) = shared.lock() {
-                                *n = Some(info);
-                            }
                             if tx.send(sig).is_err() {
                                 break;
                             }
@@ -115,6 +149,12 @@ mod imp {
                                 n.cover = Some(Arc::new(cover));
                             }
                         }
+                    } else if let Ok(mut n) = shared.lock()
+                        && let Some(n) = n.as_mut()
+                    {
+                        // the player quit: the last song stays, but stands still
+                        n.position = n.position_now().map(|p| (p, Instant::now()));
+                        n.playing = false;
                     }
                     std::thread::sleep(Duration::from_millis(1000));
                 }
@@ -126,7 +166,16 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::track;
+    use super::{timeline, track};
+
+    #[test]
+    fn the_position_moves_on_since_the_last_report_only_while_playing() {
+        assert_eq!(timeline(60.0, 200.0, 5.0, true), Some((65.0, 200.0)));
+        assert_eq!(timeline(60.0, 200.0, 5.0, false), Some((60.0, 200.0)));
+        assert_eq!(timeline(198.0, 200.0, 5.0, true), Some((200.0, 200.0)));
+        assert_eq!(timeline(60.0, 200.0, -1.0, true), Some((60.0, 200.0)));
+        assert_eq!(timeline(0.0, 0.0, 5.0, true), None);
+    }
 
     #[test]
     fn signs_a_track_by_app_title_artist_and_album() {

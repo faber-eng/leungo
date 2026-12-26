@@ -37,7 +37,12 @@ pub struct Lyrics {
 impl Lyrics {
     /// Starts a lookup when the song changed. Returns what the page shows.
     pub fn track(&self, np: &NowPlaying, online: bool) -> Value {
-        let key = [np.title.as_str(), &np.artist, &np.album].join("\n");
+        // Windows can report the last song's length just after a change, so
+        // the right length has to start a new lookup.
+        let length = np
+            .duration_s
+            .map_or(String::new(), |d| d.round().to_string());
+        let key = [np.title.as_str(), &np.artist, &np.album, &length].join("\n");
         let Ok(mut g) = self.inner.lock() else {
             return Value::Null;
         };
@@ -243,6 +248,20 @@ mod tests {
         let l = Lyrics::default();
         assert_eq!(l.track(&song(), false)["status"], "off");
         assert_eq!(l.inner.lock().unwrap().key, "");
+    }
+
+    #[test]
+    fn a_corrected_length_starts_a_new_lookup() {
+        let l = Lyrics::default();
+        let stale = NowPlaying {
+            duration_s: Some(90.0),
+            ..song()
+        };
+        let before = l.track(&stale, true)["key"].clone();
+        let after = l.track(&song(), true);
+        assert_ne!(before, after["key"]);
+        assert_eq!(after["status"], "loading");
+        l.track(&song(), false);
     }
 
     #[test]
