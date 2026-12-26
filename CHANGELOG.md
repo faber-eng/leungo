@@ -3,7 +3,7 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
-## Unreleased
+## v0.4.2
 
 - Lyrics follow the song on Windows too, for players that tell Windows how far
   into the song they are, such as Spotify.
