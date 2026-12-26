@@ -15,10 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
-
-/// Covers the time the user needs to answer the first permission prompt.
-const START_TIMEOUT: Duration = Duration::from_secs(60);
+use std::time::{Duration, Instant};
 
 /// Longest the queues may grow, in frames at 48 kHz-ish rates (about 1 s).
 const MAX_QUEUE_FRAMES: usize = 48_000;
@@ -303,6 +300,30 @@ fn bridge_loop(sh: &Shared, mut bridge: Bridge, tx: Sender<Vec<f32>>) {
     }
 }
 
+/// macOS holds the audio thread until the user answers the permission prompt,
+/// so there is no time limit, only a way out when Leungo is quit.
+fn wait_for_start(
+    init: &Receiver<std::result::Result<InitInfo, String>>,
+    stop: &AtomicBool,
+) -> Result<InitInfo> {
+    let started = Instant::now();
+    let mut told = false;
+    loop {
+        match init.recv_timeout(Duration::from_millis(200)) {
+            Ok(result) => return result.map_err(|e| anyhow::anyhow!(e)),
+            Err(RecvTimeoutError::Disconnected) => bail!("the audio thread stopped"),
+            Err(RecvTimeoutError::Timeout) if stop.load(Ordering::Relaxed) => {
+                bail!("stopped before the audio capture started")
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if !told && started.elapsed() > Duration::from_secs(3) {
+            told = true;
+            tracing::info!("waiting for macOS: allow Leungo to record the system audio");
+        }
+    }
+}
+
 /// Opens both devices and starts processing. Returns once audio is flowing
 /// or the devices could not be opened.
 pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
@@ -343,10 +364,7 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
         })
         .context("spawn audio thread")?;
 
-    let info = init_rx
-        .recv_timeout(START_TIMEOUT)
-        .context("audio thread did not start")?
-        .map_err(|e| anyhow::anyhow!(e))?;
+    let info = wait_for_start(&init_rx, &shared.stop)?;
     Ok(Running {
         source: StandaloneSource {
             rx: chunk_rx,
@@ -358,4 +376,23 @@ pub fn start(settings: Settings, stop: Arc<AtomicBool>) -> Result<Running> {
         output_rate: info.output_rate,
         output_name: info.output_name,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waiting_for_the_permission_prompt_ends_when_leungo_is_quit() {
+        let (_tx, rx) = channel();
+        assert!(wait_for_start(&rx, &AtomicBool::new(true)).is_err());
+    }
+
+    #[test]
+    fn a_failed_start_keeps_its_reason() {
+        let (tx, rx) = channel();
+        tx.send(Err("no tap".to_string())).unwrap();
+        let err = wait_for_start(&rx, &AtomicBool::new(false)).err().unwrap();
+        assert_eq!(err.to_string(), "no tap");
+    }
 }

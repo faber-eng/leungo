@@ -287,7 +287,10 @@ pub fn run() {
     let home = format!("http://127.0.0.1:{port}");
     let local = format!("{home}/");
     let webview = WebViewBuilder::new()
-        .with_html(page("Starting Leungo", ""))
+        .with_html(page(
+            "Starting Leungo",
+            "If macOS asks, allow Leungo to record the system audio.",
+        ))
         .with_navigation_handler(move |url| {
             let stays = !url.starts_with("http") || url.starts_with(&local);
             if !stays {
