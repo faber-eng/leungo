@@ -1,6 +1,5 @@
 //! First-run checks for what each platform needs besides leungo, and a
-//! guided install of the one piece it can fetch: the BlackHole 2ch loopback
-//! driver on macOS, Equalizer APO on Windows.
+//! guided install of the one piece it can fetch: Equalizer APO on Windows.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::path::Path;
@@ -16,15 +15,6 @@ pub struct Installer {
     /// Where to get it by hand when the download fails.
     pub page: &'static str,
 }
-
-#[cfg(target_os = "macos")]
-pub const INSTALLER: Installer = Installer {
-    name: "BlackHole 2ch",
-    url: "https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg",
-    sha256: "57b540f27a3e29c37e310e01bee0fdfab76733087e47f997ef9dccf851400dcf",
-    file_name: "BlackHole2ch.pkg",
-    page: "https://existential.audio/blackhole/",
-};
 
 #[cfg(all(windows, not(target_arch = "aarch64")))]
 pub const INSTALLER: Installer = Installer {
@@ -44,7 +34,7 @@ pub const INSTALLER: Installer = Installer {
     page: "https://sourceforge.net/projects/equalizerapo/files/",
 };
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(windows))]
 pub const INSTALLER: Installer = Installer {
     name: "",
     url: "",
@@ -87,37 +77,8 @@ impl Default for Install {
     }
 }
 
-pub fn is_blackhole(input_device: &str) -> bool {
-    input_device.to_lowercase().contains("blackhole")
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn any_matches<'a>(mut names: impl Iterator<Item = &'a str>, needle: &str) -> bool {
-    let needle = needle.to_lowercase();
-    names.any(|n| n.to_lowercase().contains(&needle))
-}
-
-#[cfg(target_os = "macos")]
-pub fn driver_present(input_device: &str) -> bool {
-    match leungo_standalone::io::list_devices() {
-        Ok(list) => any_matches(
-            list.iter().filter(|d| d.input).map(|d| d.name.as_str()),
-            input_device,
-        ),
-        Err(_) => true,
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn driver_present(_input_device: &str) -> bool {
-    true
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum Blocker {
-    Driver,
-    Output,
     /// Linux: the EasyEffects program leungo drives is not installed.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Effects,
@@ -133,8 +94,6 @@ pub enum Blocker {
 impl Blocker {
     pub fn as_str(self) -> &'static str {
         match self {
-            Blocker::Driver => "driver",
-            Blocker::Output => "output",
             Blocker::Effects => "effects",
             Blocker::Apo => "apo",
             Blocker::ApoDevice => "apo-device",
@@ -142,12 +101,8 @@ impl Blocker {
     }
 
     /// Whether the install button fetches what is missing.
-    pub fn can_install(self, driver: &str) -> bool {
-        match self {
-            Blocker::Driver => is_blackhole(driver),
-            Blocker::Apo => true,
-            _ => false,
-        }
+    pub fn can_install(self) -> bool {
+        self == Blocker::Apo
     }
 }
 
@@ -206,33 +161,8 @@ pub fn current_install_hint() -> String {
     install_hint(&std::fs::read_to_string("/etc/os-release").unwrap_or_default())
 }
 
-#[derive(Default)]
-pub struct Choices {
-    pub inputs: Vec<String>,
-    pub outputs: Vec<String>,
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn output_blocked(outputs: &[&str], default: Option<&str>, loopback: &str, wanted: &str) -> bool {
-    if wanted.is_empty() {
-        return default.is_some_and(|d| any_matches(std::iter::once(d), loopback));
-    }
-    !any_matches(outputs.iter().copied(), wanted)
-}
-
-#[cfg(target_os = "macos")]
-pub fn blocker(loopback: &str, wanted_output: &str) -> Option<Blocker> {
-    if !driver_present(loopback) {
-        return Some(Blocker::Driver);
-    }
-    let names = leungo_standalone::route::device_names();
-    let outputs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let default = leungo_standalone::io::default_output_name();
-    output_blocked(&outputs, default.as_deref(), loopback, wanted_output).then_some(Blocker::Output)
-}
-
 #[cfg(windows)]
-pub fn blocker(_loopback: &str, _wanted_output: &str) -> Option<Blocker> {
+pub fn blocker() -> Option<Blocker> {
     if leungo_applier_apo::install_dir().is_none() || leungo_applier_apo::config_dir().is_none() {
         return Some(Blocker::Apo);
     }
@@ -242,12 +172,13 @@ pub fn blocker(_loopback: &str, _wanted_output: &str) -> Option<Blocker> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn blocker(_loopback: &str, _wanted_output: &str) -> Option<Blocker> {
+#[cfg(not(windows))]
+pub fn blocker() -> Option<Blocker> {
     None
 }
 
-/// The device Windows plays to, which Equalizer APO has to be on for.
+/// The device the system plays to. On Windows, Equalizer APO has to be on
+/// for it. Empty on Linux, where EasyEffects follows it.
 #[cfg(windows)]
 pub fn system_output() -> String {
     leungo_capture_wasapi::default_output()
@@ -255,7 +186,14 @@ pub fn system_output() -> String {
         .unwrap_or_default()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn system_output() -> String {
+    leungo_standalone::route::default_output()
+        .map(|o| o.name)
+        .unwrap_or_default()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn system_output() -> String {
     String::new()
 }
@@ -273,76 +211,50 @@ pub fn open_device_selector() -> Result<()> {
     bail!("the Device Selector is part of Equalizer APO on Windows")
 }
 
+/// What the engine's capture depends on: the system output and, on macOS, its
+/// sample rate, which the audio tap takes over. Empty when it cannot be read.
 #[cfg(target_os = "macos")]
-pub fn default_moved(loopback: &str, active: &str) -> bool {
-    match leungo_standalone::io::default_output_name() {
-        Some(d) => !any_matches(std::iter::once(d.as_str()), loopback) && d != active,
-        None => false,
-    }
-}
-
-#[cfg(windows)]
-pub fn default_moved(_loopback: &str, active: &str) -> bool {
-    let now = system_output();
-    !now.is_empty() && now != active
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn default_moved(_loopback: &str, _active: &str) -> bool {
-    false
-}
-
-/// A saved choice is either a device's exact name or a fragment of one, as
-/// `[standalone]` allows.
-pub fn is_known_device(names: &[String], choice: &str) -> bool {
-    !choice.is_empty()
-        && (names.iter().any(|n| n == choice)
-            || any_matches(names.iter().map(String::as_str), choice))
-}
-
-/// True when a device the running engine depends on has gone away. An empty
-/// output means the engine opened whatever the default was at start, so only
-/// the driver is checked.
-pub fn device_lost(loopback: &str, wanted_output: &str) -> bool {
-    if wanted_output.is_empty() && !cfg!(windows) {
-        return !driver_present(loopback);
-    }
-    blocker(loopback, wanted_output).is_some()
-}
-
-/// Devices the dashboard offers: loopback-like outputs are left out so the
-/// engine cannot be pointed back at its own input.
-#[cfg(target_os = "macos")]
-pub fn choices(_loopback: &str) -> Choices {
-    Choices {
-        inputs: leungo_standalone::route::loopback_inputs(),
-        outputs: leungo_standalone::route::real_outputs()
-            .into_iter()
-            .map(|o| o.name)
-            .collect(),
-    }
-}
-
-/// The capture device must be a virtual loopback; a real input such as a
-/// microphone or earphone falls back to the default.
-#[cfg(target_os = "macos")]
-pub fn sane_capture(configured: &str) -> String {
-    let names = leungo_standalone::route::loopback_inputs();
-    if is_known_device(&names, configured) {
-        configured.to_string()
-    } else {
-        "BlackHole".to_string()
-    }
+pub fn capture_basis() -> String {
+    use leungo_standalone::route;
+    route::default_output()
+        .and_then(|o| Some(format!("{} at {} Hz", o.name, route::sample_rate(o.id)?)))
+        .unwrap_or_default()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn sane_capture(configured: &str) -> String {
-    configured.to_string()
+pub fn capture_basis() -> String {
+    system_output()
+}
+
+/// True when the capture basis is no longer the one the engine started with.
+pub fn default_moved(started_on: &str) -> bool {
+    let now = capture_basis();
+    !now.is_empty() && now != started_on
+}
+
+/// True when something the running engine depends on has gone away.
+#[cfg(target_os = "macos")]
+pub fn device_lost(active: &str) -> bool {
+    leungo_standalone::route::find(active).is_none()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn choices(_loopback: &str) -> Choices {
-    Choices::default()
+pub fn device_lost(_active: &str) -> bool {
+    blocker().is_some()
+}
+
+/// Outputs the dashboard offers; only macOS lets Leungo choose one.
+#[cfg(target_os = "macos")]
+pub fn outputs() -> Vec<String> {
+    leungo_standalone::route::real_outputs()
+        .into_iter()
+        .map(|o| o.name)
+        .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn outputs() -> Vec<String> {
+    Vec::new()
 }
 
 fn sha256_of(path: &Path) -> Result<String> {
@@ -354,35 +266,22 @@ fn sha256_of(path: &Path) -> Result<String> {
         .collect())
 }
 
-#[cfg(target_os = "macos")]
-fn open_installer(path: &Path) -> Result<()> {
-    let status = Command::new("open")
-        .arg(path)
-        .status()
-        .context("run open")?;
-    ensure!(status.success(), "could not open the installer");
-    Ok(())
-}
-
 #[cfg(windows)]
 fn open_installer(path: &Path) -> Result<()> {
     crate::win::shell_open(path.as_os_str(), "open").context("could not open the installer")
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(windows))]
 fn open_installer(_path: &Path) -> Result<()> {
     bail!("nothing to install on this platform")
 }
 
-const AFTER_INSTALL: &str = if cfg!(windows) {
-    "In the installer, tick the device you listen on, then restart Windows."
-} else {
-    "Finish the installer. Restart your Mac if it asks you to."
-};
+const AFTER_INSTALL: &str =
+    "In the installer, tick the device you listen on, then restart Windows.";
 
 /// Downloads the pinned installer, checks its SHA-256 and opens it. The
 /// installer asks for administrator rights itself.
-pub fn install_driver(progress: &dyn Fn(Phase, &str)) -> Result<()> {
+pub fn install(progress: &dyn Fn(Phase, &str)) -> Result<()> {
     let installer = &INSTALLER;
     ensure!(
         !installer.url.is_empty(),
@@ -437,10 +336,7 @@ pub fn install_driver(progress: &dyn Fn(Phase, &str)) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Blocker, any_matches, command_in_path, install_hint, is_blackhole, is_known_device,
-        output_blocked, sha256_of,
-    };
+    use super::{Blocker, command_in_path, install_hint, sha256_of};
 
     #[cfg(all(windows, not(target_arch = "aarch64")))]
     #[test]
@@ -464,61 +360,9 @@ mod tests {
 
     #[test]
     fn offers_an_install_only_for_what_it_can_fetch() {
-        assert!(Blocker::Apo.can_install(""));
-        assert!(Blocker::Driver.can_install("BlackHole"));
-        assert!(!Blocker::Driver.can_install("Loopback Audio"));
-        assert!(!Blocker::ApoDevice.can_install(""));
-        assert!(!Blocker::Effects.can_install(""));
-    }
-
-    #[test]
-    fn accepts_exact_names_and_saved_fragments_only() {
-        let names = vec![
-            "BlackHole 2ch".to_string(),
-            "MacBook Air Microphone".to_string(),
-        ];
-        assert!(is_known_device(&names, "BlackHole 2ch"));
-        assert!(is_known_device(&names, "blackhole"));
-        assert!(!is_known_device(&names, ""));
-        assert!(!is_known_device(&names, "AB17X"));
-    }
-
-    #[test]
-    fn blocks_when_the_default_output_is_the_loopback_device() {
-        let outs = ["AB17X USB Audio", "BlackHole 2ch"];
-        assert!(output_blocked(
-            &outs,
-            Some("BlackHole 2ch"),
-            "BlackHole",
-            ""
-        ));
-        assert!(!output_blocked(
-            &outs,
-            Some("AB17X USB Audio"),
-            "BlackHole",
-            ""
-        ));
-    }
-
-    #[test]
-    fn blocks_when_the_chosen_output_is_missing() {
-        let outs = ["MacBook Air Speakers"];
-        assert!(output_blocked(&outs, None, "BlackHole", "AB17X"));
-        assert!(!output_blocked(&outs, None, "BlackHole", "speakers"));
-    }
-
-    #[test]
-    fn matches_device_names_case_insensitively() {
-        let names = ["MacBook Pro Microphone", "BlackHole 2ch"];
-        assert!(any_matches(names.iter().copied(), "blackhole"));
-        assert!(!any_matches(names.iter().copied(), "loopback"));
-    }
-
-    #[test]
-    fn only_offers_to_install_blackhole() {
-        assert!(is_blackhole("BlackHole"));
-        assert!(is_blackhole("blackhole 2ch"));
-        assert!(!is_blackhole("Loopback Audio"));
+        assert!(Blocker::Apo.can_install());
+        assert!(!Blocker::ApoDevice.can_install());
+        assert!(!Blocker::Effects.can_install());
     }
 
     #[test]

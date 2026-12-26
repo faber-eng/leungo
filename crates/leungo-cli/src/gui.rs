@@ -73,7 +73,8 @@ pub struct GuiShared {
     pub sound_file: PathBuf,
     pub now_playing: Option<leungo_players::NowPlayingHandle>,
     pub setup: Option<SetupShared>,
-    pub devices: (String, String),
+    /// The output chosen in the dashboard or config; empty follows the system.
+    pub output: String,
     pub active: String,
     /// Where the engine records from when the platform picks it itself
     /// (Linux). Empty when the user chooses devices.
@@ -85,7 +86,6 @@ pub struct GuiShared {
 
 pub struct SetupShared {
     pub install: Arc<Mutex<crate::setup::Install>>,
-    pub driver: String,
     pub blocker: crate::setup::Blocker,
     /// What to run to fix it, for blockers the dashboard cannot fix itself.
     pub hint: String,
@@ -154,7 +154,6 @@ struct SetupWait<'a> {
 
 fn wait_for_setup(
     listener: &TcpListener,
-    devices: (&str, &str),
     wait: SetupWait<'_>,
     stop: &AtomicBool,
     presence: &Arc<Presence>,
@@ -165,7 +164,6 @@ fn wait_for_setup(
         hint,
         done,
     } = wait;
-    let driver = devices.0;
     let shared = GuiShared {
         status: Arc::new(Mutex::new(Status::default())),
         spectrum: Arc::new(Mutex::new(Vec::new())),
@@ -175,12 +173,11 @@ fn wait_for_setup(
         now_playing: None,
         setup: Some(SetupShared {
             install: Arc::new(Mutex::new(crate::setup::Install::default())),
-            driver: driver.to_string(),
             blocker,
             hint: hint.to_string(),
         }),
-        devices: (devices.0.to_string(), devices.1.to_string()),
-        active: devices.1.to_string(),
+        output: String::new(),
+        active: String::new(),
         capture_source: String::new(),
         presence: presence.clone(),
         headphones: crate::headphones::Headphones::new(48_000.0),
@@ -205,7 +202,7 @@ fn wait_for_setup(
 
 /// Sets `stop` once stdin closes. The macOS app holds the other end of that
 /// pipe, so this covers a quit as well as a crash of the app, and the normal
-/// exit path then puts the sound output back.
+/// exit path then gives the other apps their sound back.
 fn stop_when_stdin_closes(stop: Arc<AtomicBool>) -> Result<()> {
     std::thread::Builder::new()
         .name("ae-parent".into())
@@ -240,11 +237,7 @@ pub fn run_gui(
         stop_when_stdin_closes(stop.clone())?;
     }
 
-    cfg.standalone.input_device = crate::setup::sane_capture(&cfg.standalone.input_device);
-    let devices = (
-        cfg.standalone.input_device.clone(),
-        cfg.standalone.output_device.clone(),
-    );
+    let output = cfg.standalone.output_device.clone();
     let url = format!("http://127.0.0.1:{port}");
     let listener = match bind(port) {
         Ok(l) => l,
@@ -260,7 +253,7 @@ pub fn run_gui(
     };
     let presence = Arc::new(Presence::new());
     let mut already_open = false;
-    let wait = |blocker: crate::setup::Blocker, output: &str, opened: &mut bool| -> Result<()> {
+    let wait = |blocker: crate::setup::Blocker, opened: &mut bool| -> Result<()> {
         println!(
             "leungo GUI: {url}  (waiting for audio setup: {})",
             blocker.as_str()
@@ -271,11 +264,10 @@ pub fn run_gui(
         *opened = true;
         wait_for_setup(
             &listener,
-            (&devices.0, output),
             SetupWait {
                 blocker,
                 hint: "",
-                done: &|| crate::setup::blocker(&devices.0, output).is_none(),
+                done: &|| crate::setup::blocker().is_none(),
             },
             &stop,
             &presence,
@@ -294,7 +286,6 @@ pub fn run_gui(
         let command = cfg.applier.command.clone();
         wait_for_setup(
             &listener,
-            ("", ""),
             SetupWait {
                 blocker: crate::setup::Blocker::Effects,
                 hint: &hint,
@@ -305,27 +296,11 @@ pub fn run_gui(
             quit_on_close,
         )?;
     }
-    if !crate::setup::driver_present(&devices.0) {
-        wait(crate::setup::Blocker::Driver, &devices.1, &mut already_open)?;
-    }
     if stop.load(Ordering::Relaxed) {
         return Ok(());
     }
-
-    let managed = cfg!(target_os = "macos") && cfg.standalone.manage_output;
-    let mut active = if cfg!(windows) {
-        crate::setup::system_output()
-    } else {
-        devices.1.clone()
-    };
-    let mut route = None;
-    if managed {
-        let (r, real) = crate::routing::Route::engage(&devices.0, &devices.1)?;
-        active = real.clone();
-        cfg.standalone.output_device = real;
-        route = Some(r);
-    } else if let Some(blocker) = crate::setup::blocker(&devices.0, &devices.1) {
-        wait(blocker, &devices.1, &mut already_open)?;
+    if let Some(blocker) = crate::setup::blocker() {
+        wait(blocker, &mut already_open)?;
     }
     if stop.load(Ordering::Relaxed) {
         return Ok(());
@@ -333,16 +308,13 @@ pub fn run_gui(
 
     #[cfg(target_os = "linux")]
     let cfg_capture_source = cfg.capture.source.clone();
-    if let Some(r) = route.as_ref() {
-        r.prepare();
-    }
-    let mut platform = crate::platform::setup(&mut cfg, stop.clone())?;
-    if let Some(r) = route.as_mut() {
-        r.activate()?;
-        if let Some(set) = platform.set_makeup_db.take() {
-            r.sync_volume(&active, set, stop.clone());
-        }
-    }
+    let platform = crate::platform::setup(&mut cfg, stop.clone())?;
+    let started_on = crate::setup::capture_basis();
+    let active = if cfg!(target_os = "macos") {
+        cfg.standalone.output_device.clone()
+    } else {
+        crate::setup::system_output()
+    };
     let fs = cfg.capture.rate as f64;
     crate::headphones::upgrade_active(fs);
     let mut engine = Engine::new(
@@ -410,7 +382,7 @@ pub fn run_gui(
         sound_file: paths::signature_path(),
         now_playing,
         setup: None,
-        devices,
+        output,
         active,
         capture_source,
         presence,
@@ -425,24 +397,27 @@ pub fn run_gui(
     }
 
     let mut last_health = std::time::Instant::now();
-    while !stop.load(Ordering::Relaxed) {
+    while !stop.load(Ordering::Relaxed) && !RESTART.load(Ordering::Relaxed) {
         serve_once(&listener, &shared);
         if quit_on_close && shared.presence.gone() {
             break;
         }
         if last_health.elapsed() >= Duration::from_secs(2) {
             last_health = std::time::Instant::now();
-            let lost = crate::setup::device_lost(&shared.devices.0, &shared.active);
-            let follows_default = cfg!(windows) || (managed && shared.devices.1.is_empty());
-            let moved =
-                follows_default && crate::setup::default_moved(&shared.devices.0, &shared.active);
-            if lost || moved {
+            let lost = crate::setup::device_lost(&shared.active);
+            if lost || crate::setup::default_moved(&started_on) {
                 restart_soon();
             }
         }
     }
     stop.store(true, Ordering::Relaxed);
     let _ = engine_handle.join();
+    #[cfg(unix)]
+    if RESTART.load(Ordering::Relaxed) {
+        use std::os::unix::process::CommandExt;
+        let err = restart_command()?.exec();
+        return Err(err).context("restart the audio engine");
+    }
     Ok(())
 }
 
@@ -613,12 +588,9 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
             }
         }
         ("GET", "/api/devices") => {
-            let choices = crate::setup::choices(&shared.devices.0);
             let body = json!({
-                "inputs": choices.inputs,
-                "outputs": choices.outputs,
-                "input": shared.devices.0,
-                "output": shared.devices.1,
+                "outputs": crate::setup::outputs(),
+                "output": shared.output,
                 "active": shared.active,
                 // Linux and Windows have nothing to choose: leungo listens
                 // to the system mix and the EQ runs on the system output.
@@ -634,30 +606,12 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
             );
         }
         ("POST", "/api/devices") => {
-            let choices = crate::setup::choices(&shared.devices.0);
-            let (mut input, mut output) = (None, None);
-            for pair in query.split('&') {
-                match pair.split_once('=') {
-                    Some(("input", v)) => input = Some(percent_decode(v)),
-                    Some(("output", v)) => output = Some(percent_decode(v)),
-                    _ => {}
-                }
-            }
-            let valid = match (&input, &output) {
-                (Some(i), Some(o)) => {
-                    crate::setup::is_known_device(&choices.inputs, i)
-                        && (o.is_empty() || choices.outputs.contains(o))
-                }
-                _ => false,
-            };
+            let output = query_value(query, "output");
+            let valid = cfg!(target_os = "macos")
+                && (output.is_empty() || crate::setup::outputs().contains(&output));
             if !valid {
                 respond(&mut stream, 400, "text/plain", b"unknown device");
-            } else if leungo_core::paths::save_device_choice(
-                input.as_deref().unwrap_or_default(),
-                output.as_deref().unwrap_or_default(),
-            )
-            .is_err()
-            {
+            } else if paths::save_device_choice(&output).is_err() {
                 respond(&mut stream, 500, "text/plain", b"could not save");
             } else {
                 respond(&mut stream, 200, "application/json", b"{\"ok\":true}");
@@ -799,37 +753,43 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Set when the main loop should shut the engine down and start over.
+static RESTART: AtomicBool = AtomicBool::new(false);
+
+fn restart_command() -> Result<std::process::Command> {
+    let exe = std::env::current_exe().context("find the leungo program")?;
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.iter().any(|a| a == "--no-open") {
+        args.push("--no-open".into());
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args);
+    Ok(cmd)
+}
+
 /// Replaces this process with a fresh copy of itself so the engine reopens
-/// the chosen devices; the browser window is left alone.
+/// the devices; the browser window is left alone. The engine closes first,
+/// so the macOS tap never outlives the process image that reads it.
+#[cfg(not(windows))]
+fn restart_soon() {
+    RESTART.store(true, Ordering::Relaxed);
+}
+
+#[cfg(windows)]
 fn restart_soon() {
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_millis(300));
-        let _ = crate::routing::restore_saved();
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        let mut args: Vec<String> = std::env::args().skip(1).collect();
-        if !args.iter().any(|a| a == "--no-open") {
-            args.push("--no-open".into());
-        }
-        let mut cmd = std::process::Command::new(exe);
-        cmd.args(args);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let err = cmd.exec();
-            tracing::warn!("restart failed: {err}");
-        }
-        #[cfg(windows)]
-        match cmd.env(RESTARTED_ENV, "1").spawn() {
+        let started =
+            restart_command().and_then(|mut cmd| Ok(cmd.env(RESTARTED_ENV, "1").spawn()?));
+        match started {
             Ok(_) => std::process::exit(0),
-            Err(err) => tracing::warn!("restart failed: {err}"),
+            Err(err) => tracing::warn!("restart failed: {err:#}"),
         }
     });
 }
 
 fn start_install(setup: &SetupShared) {
-    use crate::setup::{Phase, install_driver};
+    use crate::setup::{Phase, install};
     {
         let Ok(mut cur) = setup.install.lock() else {
             return;
@@ -848,7 +808,7 @@ fn start_install(setup: &SetupShared) {
                 cur.detail = detail.to_string();
             }
         };
-        if let Err(e) = install_driver(&report) {
+        if let Err(e) = install(&report) {
             report(Phase::Failed, &format!("{e:#}"));
         }
     });
@@ -857,9 +817,8 @@ fn start_install(setup: &SetupShared) {
 fn setup_json(setup: &SetupShared) -> serde_json::Value {
     let cur = setup.install.lock().map(|c| c.clone()).unwrap_or_default();
     json!({
-        "driver": setup.driver,
         "blocker": setup.blocker.as_str(),
-        "canInstall": setup.blocker.can_install(&setup.driver),
+        "canInstall": setup.blocker.can_install(),
         "installName": crate::setup::INSTALLER.name,
         "installPage": crate::setup::INSTALLER.page,
         "systemOutput": crate::setup::system_output(),

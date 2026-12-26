@@ -2,6 +2,16 @@
 
 Why things are the way they are, where the code alone doesn't say.
 
+## macOS
+
+- **Capture is a Core Audio process tap, not a loopback driver.** Up to
+  v0.4.0 Leungo routed the system output through BlackHole. The tap needs no
+  driver, leaves the system output and its volume keys alone, and goes away
+  with the process. Cost: macOS 14.2 or later, with no fallback for older
+  versions, so that there is one audio path to test.
+- **Leungo's own process is excluded, or it does not start.** The tap covers
+  every process, so capturing Leungo's own output would feed back.
+
 ## Windows
 
 - **Capture is WASAPI process loopback, excluding Leungo.** Endpoint
@@ -11,8 +21,8 @@ Why things are the way they are, where the code alone doesn't say.
   Cost: needs Windows 10 2004 or later.
 - **Equalizer APO is fetched, not bundled.** The dashboard downloads one
   pinned installer from SourceForge and refuses it unless its SHA-256
-  matches; the manual download page is the fallback. This matches the
-  macOS BlackHole flow and keeps GPL-licensed binaries out of Leungo's
+  matches; the manual download page is the fallback. This
+  keeps GPL-licensed binaries out of Leungo's
   releases. A silent install wouldn't help: the device selection and the
   restart need the user anyway. The pinned hashes were checked against the
   MD5s SourceForge publishes for 1.4.2.

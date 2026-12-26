@@ -27,7 +27,7 @@ computer.
 | Platform | Status |
 |---|---|
 | Linux (PipeWire or PulseAudio) | Works. Uses EasyEffects to apply the EQ. `.deb`, `.rpm`, `.AppImage`, or build from source. |
-| macOS (Apple silicon) | Early. Uses the BlackHole driver. Please report problems. |
+| macOS (Apple silicon) | Early. Needs macOS 14.2 or later. Please report problems. |
 | Windows 10 (2004 or later) and 11 | Early. Uses Equalizer APO to apply the EQ. Installer (`-setup.exe`) or `.zip`. Please report problems. |
 
 ## What it does to the sound
@@ -90,16 +90,14 @@ for your distribution and continues once it's there.
    when macOS refuses, go to **System Settings**, **Privacy & Security**,
    scroll down and click **Open Anyway**. On macOS 14 or earlier,
    right-click **Leungo** and choose **Open** instead.
-3. If Leungo asks for BlackHole, click **Install BlackHole 2ch** and enter
-   your password.
-4. Allow the **Microphone** prompt. That's how Leungo hears what your Mac
-   plays. Allow **Automation** too if you want track names from Spotify or
-   Music.
+3. Allow the **System Audio Recording** prompt. That's how Leungo hears what
+   your Mac plays; there is no audio driver to install. Allow **Automation**
+   too if you want track names from Spotify or Music.
 
 While Leungo runs, your Mac's sound goes through it to your headphones.
 Closing the window leaves it running, with an item in the menu bar to reopen
-it or switch **Better sound** off. **Quit Leungo** puts the output back to how
-it was.
+it or switch **Better sound** off. **Quit Leungo** stops it, and
+your Mac plays its sound directly again.
 
 ### Windows
 
@@ -142,8 +140,8 @@ or by opening the app (macOS), and tell me what to click first. Follow the
 README's Get started section.
 ```
 
-The agent can't approve macOS permission prompts (Microphone, Automation,
-the BlackHole installer) for you; click those yourself.
+The agent can't approve macOS permission prompts (System Audio
+Recording, Automation) for you; click those yourself.
 
 ### First use
 
@@ -175,8 +173,8 @@ network for two things:
 
 | What you see | What to do |
 |---|---|
-| "Waiting for music" never changes (macOS) | Check that Leungo has the Microphone permission in System Settings, Privacy & Security. |
-| No sound at all (macOS) | Quit Leungo, run `/Applications/Leungo.app/Contents/MacOS/leungo-bin restore`, and reopen it. |
+| "Waiting for music" never changes (macOS) | Allow Leungo in System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen it. |
+| No sound at all (macOS) | Quit Leungo; the sound comes back. Then check the same permission: without it macOS gives Leungo silence while the other apps stay muted. |
 | macOS says the app is "damaged" | Run `xattr -dr com.apple.quarantine /Applications/Leungo.app` once. |
 | Video slightly out of sync (macOS) | Leungo adds about 60 ms of delay. Quit it while watching video if that bothers you. |
 | Nothing changes in the sound (Windows) | Equalizer APO only runs on the devices ticked in its Device Selector, and only after a restart. Run `leungo setup` to check the current output. |
@@ -222,7 +220,7 @@ packaging/macos/build-dmg.sh      # writes dist/Leungo-<version>-macos-arm64.dmg
 ```
 
 Open the `.dmg` and drag **Leungo** to Applications. An app you built yourself
-opens without the Gatekeeper step. macOS asks for the Microphone permission
+opens without the Gatekeeper step. macOS asks for the audio permission
 again after each rebuild.
 
 ## Known limits

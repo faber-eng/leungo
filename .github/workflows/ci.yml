@@ -41,6 +41,18 @@ jobs:
       - run: cargo test --workspace
       - name: Build the DMG
         run: packaging/macos/build-dmg.sh 0.0.0-ci target/dmg
+      - name: Start the engine
+        run: |
+          (cd target/dmg && shasum -a 256 -c ./*.sha256)
+          target/release/leungo devices
+          target/release/leungo run > engine.log 2>&1 &
+          pid=$!
+          sleep 10
+          kill -INT "$pid" || true
+          wait "$pid" || true
+          cat engine.log
+          grep -q "capturing every app except leungo" engine.log
+          grep -q "stopped" engine.log
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:

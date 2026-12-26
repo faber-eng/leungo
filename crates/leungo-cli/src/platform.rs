@@ -2,9 +2,9 @@
 //! where track information comes from.
 //!
 //! Linux captures the default sink's monitor and drives EasyEffects. macOS
-//! captures a loopback device (BlackHole), equalizes in process and plays to
-//! the real output. Windows captures every app but leungo and writes the EQ
-//! for Equalizer APO.
+//! captures every app but leungo through an audio tap, equalizes in process
+//! and plays to the real output. Windows captures every app but leungo and
+//! writes the EQ for Equalizer APO.
 
 use anyhow::Result;
 use leungo_core::{Config, EqApplier, SampleSource};
@@ -17,7 +17,6 @@ pub struct Platform {
     pub applier: Box<dyn EqApplier>,
     pub track_events: Option<Receiver<String>>,
     pub now_playing: Option<leungo_players::NowPlayingHandle>,
-    pub set_makeup_db: Option<Box<dyn Fn(f32) + Send>>,
 }
 
 fn players(
@@ -48,15 +47,14 @@ pub fn setup(cfg: &mut Config, _stop: Arc<AtomicBool>) -> Result<Platform> {
         applier: Box::new(applier),
         track_events,
         now_playing,
-        set_makeup_db: None,
     })
 }
 
 #[cfg(target_os = "macos")]
 pub fn setup(cfg: &mut Config, stop: Arc<AtomicBool>) -> Result<Platform> {
     use leungo_standalone::io;
+    cfg.standalone.output_device = crate::routing::resolve_output(&cfg.standalone.output_device)?;
     let settings = || io::Settings {
-        input_device: cfg.standalone.input_device.clone(),
         output_device: cfg.standalone.output_device.clone(),
         latency_ms: cfg.standalone.latency_ms,
         freqs: cfg.eq.frequencies.clone(),
@@ -75,8 +73,7 @@ pub fn setup(cfg: &mut Config, stop: Arc<AtomicBool>) -> Result<Platform> {
         }
     };
     tracing::info!(
-        "capturing {} at {} Hz, playing to {} at {} Hz",
-        running.input_name,
+        "capturing every app except leungo at {} Hz, playing to {} at {} Hz",
         running.input_rate,
         running.output_name,
         running.output_rate
@@ -85,13 +82,11 @@ pub fn setup(cfg: &mut Config, stop: Arc<AtomicBool>) -> Result<Platform> {
     cfg.capture.rate = running.input_rate;
     cfg.capture.channels = 2;
     let (track_events, now_playing) = players(cfg);
-    let makeup = running.makeup.clone();
     Ok(Platform {
         source: Box::new(running.source),
         applier: Box::new(running.applier),
         track_events,
         now_playing,
-        set_makeup_db: Some(Box::new(move |db| makeup.set_db(db))),
     })
 }
 
@@ -105,7 +100,6 @@ pub fn setup(cfg: &mut Config, _stop: Arc<AtomicBool>) -> Result<Platform> {
         applier: Box::new(applier),
         track_events,
         now_playing,
-        set_makeup_db: None,
     })
 }
 

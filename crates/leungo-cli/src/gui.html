@@ -191,7 +191,6 @@
   #setup p { color: var(--dim); }
   #setup ol { margin: 14px 0 20px; padding-left: 20px; color: var(--dim); }
   #setup .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
-  #setup select { flex: 1 1 220px; width: auto; }
   #setupEffects code { display: block; margin: 12px 0 16px; padding: 10px 12px; background: var(--fill);
     border-radius: 10px; user-select: all; overflow-x: auto; }
 
@@ -252,16 +251,6 @@
   <section id="loadingCard" role="status" aria-live="polite">Loading Leungo...</section>
 
   <section id="setup" aria-label="Audio setup" hidden>
-    <div id="setupOutput" hidden>
-      <h1>Choose where you want to hear your music</h1>
-      <p>Leungo processes the sound and plays it to this device. Pick your headphones or speakers.</p>
-      <div class="actions">
-        <label for="setupOutputSelect">Output device</label>
-        <select id="setupOutputSelect" disabled><option>Loading devices...</option></select>
-        <button class="primary" id="setupOutputSave" disabled>Save and continue</button>
-      </div>
-      <p class="hint" id="setupOutputHint"></p>
-    </div>
     <div id="setupEffects" hidden>
       <h1>Leungo needs EasyEffects</h1>
       <p>Leungo applies its equalizer through EasyEffects, which is not installed (or not on your PATH).</p>
@@ -295,19 +284,6 @@
         <button class="primary" id="setupApoSelector">Open Device Selector</button>
         <span id="setupApoDeviceDetail" role="status"></span>
       </div>
-    </div>
-    <div id="setupDriverBlock">
-    <h1>Leungo needs the <span id="setupDriver">BlackHole</span> audio driver</h1>
-    <p id="setupLead">Leungo listens to your music through a virtual loopback device. It is not installed on this Mac yet.</p>
-    <ol>
-      <li>Install the driver (macOS asks for your password).</li>
-      <li>Restart your Mac if the installer says so. Leungo continues by itself once the driver appears.</li>
-      <li>In System Settings, Sound, choose <b>BlackHole 2ch</b> as the output.</li>
-    </ol>
-    <div class="actions">
-      <button class="primary" id="setupInstall">Install BlackHole 2ch</button>
-      <span id="setupDetail" role="status"></span>
-    </div>
     </div>
   </section>
 
@@ -395,7 +371,6 @@
           <section class="devices" id="devices" aria-label="Audio devices" hidden>
     <h2 id="devTitle">Audio devices</h2>
     <div id="devChoose">
-      <div class="row"><label for="dev_in">Capture</label><select id="dev_in" disabled><option>Loading devices...</option></select></div>
       <div class="row"><label for="dev_out">Play to</label><select id="dev_out" disabled><option>Loading devices...</option></select></div>
       <p class="hint" id="devHint">Changing a device restarts the audio engine for a moment.</p>
     </div>
@@ -550,11 +525,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('themeDialog').hidden) { toggleTheme(false); $('themeButton').focus(); }
 });
 
-// ---- driver setup
-$('setupInstall').addEventListener('click', () => {
-  $('setupInstall').disabled = true;
-  fetch('/api/setup/install', { method: 'POST' }).catch(() => {});
-});
+// ---- Equalizer APO setup
 $('setupApoInstall').addEventListener('click', () => {
   $('setupApoInstall').disabled = true;
   fetch('/api/setup/install', { method: 'POST' }).catch(() => {});
@@ -592,38 +563,17 @@ function renderSetup(setup) {
   const apoStep = setup.blocker === 'apo' || setup.blocker === 'apo-device';
   if (apoStep) {
     $('setupEffects').hidden = true;
-    $('setupOutput').hidden = true;
-    $('setupDriverBlock').hidden = true;
     renderApoSetup(setup);
     return;
   }
   $('setupApo').hidden = true;
   $('setupApoDevice').hidden = true;
-  const effectsStep = setup.blocker === 'effects';
-  $('setupEffects').hidden = !effectsStep;
-  if (effectsStep) {
-    $('setupOutput').hidden = true;
-    $('setupDriverBlock').hidden = true;
-    $('setupHint').textContent = setup.hint;
-    return;
-  }
-  $('setupDriver').textContent = setup.driver;
-  const outputStep = setup.blocker === 'output';
-  $('setupOutput').hidden = !outputStep;
-  $('setupDriverBlock').hidden = outputStep;
-  if (outputStep) return;
-  const busy = setup.phase === 'downloading';
-  $('setupInstall').hidden = !setup.canInstall;
-  $('setupInstall').disabled = busy || setup.phase === 'opened';
-  $('setupInstall').textContent = setup.phase === 'failed' ? 'Try again' : 'Install BlackHole 2ch';
-  if (setup.phase === 'failed') $('setupInstall').disabled = false;
-  const detail = $('setupDetail');
-  detail.textContent = setup.canInstall ? setup.detail : 'Install a device matching "' + setup.driver + '" or change standalone.input_device in the config.';
-  detail.className = setup.phase === 'failed' ? 'failed' : '';
+  $('setupEffects').hidden = false;
+  $('setupHint').textContent = setup.hint;
 }
 
 // ---- audio devices
-const dev = { open: false, inputs: [], outputs: [], input: '', output: '', busy: false };
+const dev = { open: false, outputs: [], output: '', busy: false };
 function fillSelect(el, names, current, placeholder, auto) {
   const key = names.join('\n') + '|' + current + '|' + (auto ? 'a' : '');
   if (el.dataset.key === key) return;
@@ -648,12 +598,7 @@ function fillSelect(el, names, current, placeholder, auto) {
     el.appendChild(o);
   });
   el.disabled = false;
-  syncSave();
 }
-function syncSave() {
-  $('setupOutputSave').disabled = !$('setupOutputSelect').value;
-}
-$('setupOutputSelect').addEventListener('change', syncSave);
 async function refreshDevices() {
   try {
     const r = await fetch('/api/devices', { cache: 'no-store' });
@@ -661,7 +606,7 @@ async function refreshDevices() {
   } catch (e) {
     dev.fails = (dev.fails || 0) + 1;
     const msg = dev.fails >= 3 ? 'Could not load devices, retrying...' : 'Loading devices...';
-    ['dev_in', 'dev_out', 'simple_out', 'setupOutputSelect'].forEach((id) => {
+    ['dev_out', 'simple_out'].forEach((id) => {
       const el = $(id);
       if (el.disabled && el.options.length === 1) el.options[0].textContent = msg;
     });
@@ -684,11 +629,9 @@ async function refreshDevices() {
     }
     return;
   }
-  fillSelect($('dev_in'), dev.inputs, dev.input, 'Choose an input');
   fillSelect($('dev_out'), dev.outputs, dev.output, 'Choose an output', true);
   fillSelect($('simple_out'), dev.outputs, dev.output, 'Choose an output', true);
   $('simpleOutNote').textContent = dev.active ? 'Playing to ' + dev.active : '';
-  fillSelect($('setupOutputSelect'), dev.outputs, dev.output, 'Choose an output');
   const missing = dev.output && !dev.outputs.some((n) => n.toLowerCase().includes(dev.output.toLowerCase()));
   $('devHint').textContent = missing
     ? dev.output + ' is not connected. Plug it in or pick another device.'
@@ -696,35 +639,25 @@ async function refreshDevices() {
   $('devHint').className = missing ? 'hint warn' : 'hint';
 }
 function devNote(msg, bad) {
-  ['devHint', 'setupOutputHint'].forEach((id) => {
-    $(id).textContent = msg;
-    $(id).className = bad ? 'hint warn' : 'hint';
-  });
+  $('devHint').textContent = msg;
+  $('devHint').className = bad ? 'hint warn' : 'hint';
 }
-async function saveDevices(input, output) {
-  if (!input || output === undefined || dev.busy) return;
+async function saveOutput(output) {
+  if (dev.busy) return;
   dev.busy = true;
-  $('setupOutputSave').disabled = true;
   devNote('Saving...', false);
-  const q = 'input=' + encodeURIComponent(input) + '&output=' + encodeURIComponent(output);
   try {
-    const r = await fetch('/api/devices?' + q, { method: 'POST' });
+    const r = await fetch('/api/devices?output=' + encodeURIComponent(output), { method: 'POST' });
     if (!r.ok) throw new Error(await r.text());
     devNote('Restarting the audio engine...', false);
-    setTimeout(() => { dev.busy = false; syncSave(); }, 4000);
+    setTimeout(() => { dev.busy = false; }, 4000);
   } catch (e) {
     devNote('Could not save: ' + (e.message || 'is the device still connected?'), true);
     dev.busy = false;
-    syncSave();
   }
 }
-$('dev_in').addEventListener('change', (e) => saveDevices(e.target.value, $('dev_out').value || dev.output));
-$('dev_out').addEventListener('change', (e) => saveDevices($('dev_in').value || dev.input, e.target.value));
-$('simple_out').addEventListener('change', (e) => saveDevices(dev.input, e.target.value));
-$('setupOutputSave').addEventListener('click', () => {
-  const v = $('setupOutputSelect').value;
-  if (v) saveDevices(dev.input, v);
-});
+$('dev_out').addEventListener('change', (e) => saveOutput(e.target.value));
+$('simple_out').addEventListener('change', (e) => saveOutput(e.target.value));
 setInterval(refreshDevices, 3000);
 refreshDevices();
 
@@ -846,6 +779,13 @@ viewButtons.forEach((b) => b.addEventListener('click', () => {
 }));
 
 // ---- render state
+// Without permission macOS hands Leungo silence, and the other apps stay muted.
+function captureSilent(d) {
+  const silent = dev.platform === 'macos' && d.state === 'idle' && d.nowPlaying && d.nowPlaying.playing;
+  if (!silent) { state.silentSince = 0; return false; }
+  state.silentSince = state.silentSince || Date.now();
+  return Date.now() - state.silentSince > 8000;
+}
 function render() {
   const d = state.data; if (!d) return;
   if (d.mode && Date.now() - (state.modeTouched || 0) > 1500) applyMode(d.mode);
@@ -854,7 +794,7 @@ function render() {
   $('devices').hidden = !!d.setup;
   $('hpCard').hidden = !!d.setup;
   renderHeadphones(d.headphones);
-  if (d.setup) { $('stateText').textContent = d.setup.blocker === 'output' ? 'Choose an output' : 'Setup needed'; $('statePill').className = 'pill bypassed'; return; }
+  if (d.setup) { $('stateText').textContent = 'Setup needed'; $('statePill').className = 'pill bypassed'; return; }
   const bypassed = !!d.bypassed;
   const pill = $('statePill');
   pill.className = 'pill ' + (bypassed ? 'bypassed' : d.state);
@@ -864,6 +804,7 @@ function render() {
     : (d.state === 'active' && gliding(d)) ? 'Adjusting…'
     : ((simple ? SIMPLE_LABEL : STATE_LABEL)[d.state] || d.state);
   $('simpleStatus').textContent = bypassed ? 'Better sound is off. Switch it on to hear the difference.'
+    : captureSilent(d) ? 'If you hear nothing, allow Leungo in System Settings, Privacy & Security, Screen & System Audio Recording. Then quit and reopen it.'
     : '';
   if (Date.now() - state.bypassTouched > 1500) $('adaptive').checked = !bypassed;
 

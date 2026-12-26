@@ -3,7 +3,7 @@
 //! without any audio hardware.
 
 use crate::chain::EqChain;
-use crate::makeup::soft_limit;
+use crate::limit::soft_limit;
 use crate::resample::{AdaptiveResampler, drift_ratio};
 
 pub struct Bridge {

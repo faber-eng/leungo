@@ -500,24 +500,29 @@ computer.
 
 ### macOS
 
-macOS has no system audio tap Leungo can use, so `leungo-standalone` does the
-whole job: the system output is pointed at the BlackHole loopback while
-Leungo runs, Leungo captures BlackHole, filters in process (the same
-biquads, with smoothed gain changes) and plays to the real output.
+`leungo-standalone` does the whole job: it captures every process but Leungo
+through a Core Audio process tap (macOS 14.2 or later), filters in process
+(the same biquads, with smoothed gain changes) and plays to the real output.
 
-- **Capture list:** only virtual loopback devices are offered.
-- **Clocks:** the two devices run on separate clocks. A small controller
+- **Tap:** a private global stereo tap that excludes Leungo's own process. The
+  other apps are muted while it is read (`MutedWhenTapped`). A tap is read
+  through an aggregate device, so a private one is created around it. Both go
+  away with the process.
+- **Permission:** System Audio Recording. Without it macOS delivers silence and
+  reports no error, so the dashboard shows a hint when a player is playing and
+  nothing arrives.
+- **Format changes:** the tap takes the sample rate of the system output. The
+  engine restarts when that output or its rate changes.
+- **Clocks:** capture and output run on separate clocks. A small controller
   absorbs the drift with a resampler. It's unit-tested against simulated
   drift; long sessions on real hardware are *unverified*.
-- **Volume:** BlackHole's volume follows the real output's, its attenuation
-  is made up digitally, and volume keys are copied to the real device.
+- **Volume:** the system output is not changed, so the volume keys act on it
+  directly, after the EQ.
 - **Latency:** about `latency_ms = 60` ms.
-- **Restore:** the original output is restored on exit, and never restored
-  to the loopback itself.
 - **App:** `Leungo.app` is `leungo-app`, a window on the dashboard and a menu
   bar item. It runs the engine as a child (`leungo-bin gui
   --quit-with-parent`), which keeps normal and realtime priorities. The
-  engine exits, restoring the output, when its stdin closes, so it does not
+  engine exits, closing the tap, when its stdin closes, so it does not
   outlive an app that quit or crashed. Its log is
   `~/Library/Logs/Leungo/leungo.log`.
 
@@ -587,10 +592,8 @@ port = 8431
 open = "app"               # app: its own window, browser: a tab, none
 
 [standalone]               # macOS only
-input_device = "BlackHole"
 output_device = ""         # empty follows the system
 latency_ms = 60
-manage_output = true
 ```
 
 Tuning presets (Gentle, Balanced and Bold in the dashboard) set eight values
@@ -612,7 +615,7 @@ by blind listening.
 | What | Where (Linux; macOS uses the platform folders) |
 |---|---|
 | Config | `~/.config/leungo/config.toml` |
-| Saved choices next to it | `devices.json`, `ui.json`, `route.json` (macOS), `classifier.json`, `headphone.json` (active headphone) |
+| Saved choices next to it | `devices.json`, `ui.json`, `classifier.json`, `headphone.json` (active headphone) |
 | Headphone profiles | `~/.config/leungo/headphones/<model>/` (measurements and `profile.json`) |
 | Runtime state | `~/.cache/leungo/`: `status.json`, `bypass`, `tuning`, `signature.json`, `autoeq-index.md` |
 | Track log | `~/.local/share/leungo/tracks.jsonl` |
@@ -629,13 +632,13 @@ local process can use it).
 |---|---|
 | `GET /` | the page |
 | `GET /api/state` | status, spectrum, now playing, gains, setup state |
-| `GET`, `POST /api/devices` | list and choose capture and output (macOS); the fixed audio path elsewhere |
+| `GET`, `POST /api/devices` | list and choose the output (macOS); the fixed audio path elsewhere |
 | `POST /api/bypass/on`, `/off` | Better sound off or on |
 | `POST /api/tuning/<preset>` | tuning preset |
 | `POST /api/sound` | taste controls, device strength, drum attack |
 | `POST /api/headphones/search`, `/use`, `/clear` | find, apply or turn off a headphone profile (downloads run in a background job) |
 | `POST /api/mode/simple`, `/advanced` | dashboard mode |
-| `POST /api/setup/install` | download, verify and open the BlackHole (macOS) or Equalizer APO (Windows) installer |
+| `POST /api/setup/install` | download, verify and open the Equalizer APO installer (Windows) |
 | `POST /api/setup/device-selector` | Windows: open Equalizer APO's Device Selector |
 | `POST /api/bye` | the window closed |
 
@@ -652,13 +655,13 @@ local process can use it).
 | `leungo-applier-ee` | EasyEffects preset writer |
 | `leungo-applier-apo` | Equalizer APO config writer, installation and device checks |
 | `leungo-players` | Track ids: MPRIS (Linux), AppleScript (macOS), system media controls (Windows) |
-| `leungo-standalone` | macOS audio: loopback capture, resampling, drift control, filter chain |
+| `leungo-standalone` | macOS audio: system audio tap, resampling, drift control, filter chain |
 | `leungo-cli` | The `leungo` binary, dashboard, setup flows |
 | `leungo-app` | Windows launcher: starts the dashboard without a console window, quitting with it |
 
 Platform code sits behind two traits in `leungo-core`: `SampleSource` (audio
 in) and `EqApplier` (EQ out). The engine knows nothing about PulseAudio,
-EasyEffects, CoreAudio or BlackHole. `leungo-standalone`'s audio I/O is
+EasyEffects or CoreAudio. `leungo-standalone`'s audio I/O is
 behind the `audio-io` feature, so the workspace builds and tests everywhere.
 
 ## Testing and verification

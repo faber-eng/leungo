@@ -116,26 +116,18 @@ impl Default for CaptureCfg {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StandaloneCfg {
-    /// Part of the loopback device's name. Set the system output to it.
-    pub input_device: String,
-    /// Part of the real output device's name; empty uses the system default,
-    /// which must not be the loopback device.
+    /// Part of the output device's name; empty follows the system output.
     pub output_device: String,
     /// Output queue length, milliseconds. Lower is tighter lip sync, higher
     /// is safer against dropouts.
     pub latency_ms: u32,
-    /// Point the system output at the loopback device while leungo runs and
-    /// restore the previous device afterwards.
-    pub manage_output: bool,
 }
 
 impl Default for StandaloneCfg {
     fn default() -> Self {
         Self {
-            input_device: "BlackHole".into(),
             output_device: String::new(),
             latency_ms: 60,
-            manage_output: true,
         }
     }
 }

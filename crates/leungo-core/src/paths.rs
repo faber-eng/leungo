@@ -79,8 +79,8 @@ pub fn load_fitted_classifier() -> Option<leungo_analysis::FittedClassifier> {
     serde_json::from_str(&raw).ok()
 }
 
-/// Input and output device names chosen in the dashboard, as JSON. They
-/// override `[standalone]` without rewriting the hand-edited config file.
+/// The output device chosen in the dashboard, as JSON. It overrides
+/// `[standalone]` without rewriting the hand-edited config file.
 pub fn devices_path() -> PathBuf {
     config_path().with_file_name("devices.json")
 }
@@ -95,20 +95,17 @@ fn apply_choice_json(cfg: &mut Config, raw: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
         return;
     };
-    if let Some(s) = v["input"].as_str() {
-        cfg.standalone.input_device = s.to_string();
-    }
     if let Some(s) = v["output"].as_str() {
         cfg.standalone.output_device = s.to_string();
     }
 }
 
-pub fn save_device_choice(input: &str, output: &str) -> Result<()> {
+pub fn save_device_choice(output: &str) -> Result<()> {
     let path = devices_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
-    let body = serde_json::json!({ "input": input, "output": output }).to_string();
+    let body = serde_json::json!({ "output": output }).to_string();
     std::fs::write(&path, body).with_context(|| format!("write {}", path.display()))
 }
 
@@ -188,8 +185,8 @@ fn save_ui(key: &str, value: serde_json::Value) -> Result<()> {
     std::fs::write(&path, ui.to_string()).with_context(|| format!("write {}", path.display()))
 }
 
-/// The output to put back when leungo stops; survives a crash.
-pub fn route_path() -> PathBuf {
+/// The output versions up to v0.4.0 put back when they stopped.
+pub fn legacy_route_path() -> PathBuf {
     config_path().with_file_name("route.json")
 }
 
@@ -219,13 +216,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn device_choice_json_overrides_the_standalone_devices() {
+    fn device_choice_json_overrides_the_standalone_output() {
         let mut cfg = Config::default();
         apply_choice_json(
             &mut cfg,
             r#"{"input":"BlackHole 2ch","output":"AB17X USB Audio"}"#,
         );
-        assert_eq!(cfg.standalone.input_device, "BlackHole 2ch");
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");
         apply_choice_json(&mut cfg, "not json");
         assert_eq!(cfg.standalone.output_device, "AB17X USB Audio");

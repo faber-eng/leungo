@@ -33,10 +33,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>leungo</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.2</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key>
-  <string>Leungo listens to the BlackHole loopback device to analyse and equalise your music.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Leungo captures the sound your Mac plays to analyse and equalise your music. The audio never leaves this Mac.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Leungo asks Spotify and Music which track is playing so it can re-analyse on song changes.</string>
 </dict>
@@ -62,14 +62,13 @@ Leungo is not signed with an Apple Developer ID, so macOS blocks the first launc
    Leungo.app and choose Open instead.
    (If it says the app is damaged, run in Terminal:
     xattr -dr com.apple.quarantine /Applications/Leungo.app )
-3. If Leungo asks for the BlackHole audio driver, click Install BlackHole 2ch,
-   enter your password, and restart your Mac if the installer asks.
-4. Allow the Microphone and Automation prompts, then play some music.
+3. Allow the System Audio Recording and Automation prompts, then play some
+   music.
 
-Leungo sets your Mac's sound output up by itself while it runs. Closing the
-window leaves it running in the menu bar; Quit Leungo puts the output back.
-If you ever have no sound after a crash, run this in Terminal and reopen Leungo:
-  /Applications/Leungo.app/Contents/MacOS/leungo-bin restore
+Leungo needs macOS 14.2 or later and no audio driver. Closing the window
+leaves it running in the menu bar; Quit Leungo stops it.
+If you hear nothing while Leungo runs, allow Leungo in System Settings,
+Privacy & Security, Screen & System Audio Recording, then quit and reopen it.
 
 Full guide: https://github.com/rizqyep/leungo#macos
 TXT
@@ -78,5 +77,5 @@ ln -s /Applications "$STAGE/Applications"
 DMG="$OUT/Leungo-${VERSION}-macos-arm64.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Leungo" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+(cd "$OUT" && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
 rm -rf "$STAGE"

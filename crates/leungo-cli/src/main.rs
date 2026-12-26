@@ -86,10 +86,8 @@ enum Cmd {
     Fit,
     /// List audio devices (macOS standalone engine).
     Devices,
-    /// Put the system output back after an unclean exit (macOS).
-    Restore,
-    /// Check the audio prerequisites (EasyEffects on Linux, BlackHole on macOS,
-    /// Equalizer APO on Windows) and install BlackHole or Equalizer APO.
+    /// Check the audio prerequisites (EasyEffects on Linux, Equalizer APO on
+    /// Windows) and install Equalizer APO.
     Setup,
     /// Print the config file path.
     ConfigPath,
@@ -125,7 +123,6 @@ fn dispatch(cli: Cli) -> Result<()> {
         Cmd::MonitorMpris => monitor_mpris(),
         Cmd::Devices => platform::print_devices(),
         Cmd::Setup => setup_cmd(),
-        Cmd::Restore => restore_cmd(),
         Cmd::Tuning { name } => tuning(name.as_deref()),
         Cmd::Sound {
             bass,
@@ -210,14 +207,6 @@ fn monitor_mpris() -> Result<()> {
     Ok(())
 }
 
-fn restore_cmd() -> Result<()> {
-    match routing::restore_saved()? {
-        Some(name) => println!("system output restored to {name}"),
-        None => println!("nothing to restore"),
-    }
-    Ok(())
-}
-
 fn setup_cmd() -> Result<()> {
     #[cfg(target_os = "linux")]
     {
@@ -234,10 +223,10 @@ fn setup_cmd() -> Result<()> {
     {
         use setup::Blocker;
         let output = setup::system_output();
-        match setup::blocker("", "") {
+        match setup::blocker() {
             None => println!("Equalizer APO: installed and on for {output}."),
             Some(Blocker::Apo) => {
-                setup::install_driver(&|_, detail| println!("{detail}"))?;
+                setup::install(&|_, detail| println!("{detail}"))?;
                 println!("After restarting, run `leungo setup` again to confirm.");
             }
             Some(_) => {
@@ -247,25 +236,12 @@ fn setup_cmd() -> Result<()> {
             }
         }
     }
-    if !cfg!(target_os = "macos") {
-        return Ok(());
+    #[cfg(target_os = "macos")]
+    {
+        println!("Nothing to install: leungo captures the system audio directly.");
+        println!("Allow it in System Settings, Privacy & Security, Screen & System Audio");
+        println!("Recording. When leungo is started from a terminal, allow the terminal there.");
     }
-    let mut cfg = paths::load_or_create_config()?;
-    paths::apply_device_choice(&mut cfg);
-    let driver = cfg.standalone.input_device.clone();
-    if setup::driver_present(&driver) {
-        println!("{driver}: found.");
-    } else if setup::is_blackhole(&driver) {
-        setup::install_driver(&|_, detail| println!("{detail}"))?;
-        println!("After the driver is active, run `leungo setup` again to confirm.");
-    } else {
-        bail!("no input device matching {driver:?}; set standalone.input_device or install it");
-    }
-    println!("Next: choose BlackHole 2ch as the system output in System Settings > Sound,");
-    println!(
-        "then set standalone.output_device in {} to your speakers.",
-        paths::config_path().display()
-    );
     Ok(())
 }
 

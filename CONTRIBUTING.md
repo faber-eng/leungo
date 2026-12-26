@@ -23,7 +23,7 @@ You need Rust 1.85 or newer (the workspace uses edition 2024) and a C linker.
 | Platform | Extra requirements |
 |---|---|
 | Linux | PipeWire with `pipewire-pulse` (or PulseAudio), and the PulseAudio client headers: `libpulse-dev` (Debian, Ubuntu) or `pulseaudio-libs-devel` (Fedora). EasyEffects 7 or 8 to run the app end to end. |
-| macOS (Apple silicon) | Xcode command line tools. BlackHole 2ch to run it end to end. |
+| macOS (Apple silicon) | Xcode command line tools. macOS 14.2 or later to run it end to end. |
 | Windows 10 2004 or later | The MSVC build tools (Visual Studio Build Tools 2017 or later with the C++ workload). Equalizer APO to run it end to end. |
 
 ```sh
@@ -47,7 +47,7 @@ one platform, gate it (see below) instead of adding a blanket `allow`.
 
 ## Running your change
 
-The daemon owns the EasyEffects preset on Linux, and the system output route on
+The daemon owns the EasyEffects preset on Linux, and mutes the other apps on
 macOS, so **do not run two copies at once**. If you already have Leungo running,
 stop it first. To try a build without opening a window:
 

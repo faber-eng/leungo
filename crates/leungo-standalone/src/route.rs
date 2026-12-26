@@ -62,7 +62,7 @@ fn name_of(id: AudioObjectID) -> Option<String> {
     Some(String::from_utf8_lossy(&buf[..end]).into_owned())
 }
 
-fn has_output_streams(id: AudioObjectID) -> bool {
+pub fn has_output_streams(id: AudioObjectID) -> bool {
     let addr = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput);
     let mut size: u32 = 0;
     let status = unsafe { AudioObjectGetPropertyDataSize(id, &addr, 0, ptr::null(), &mut size) };
@@ -104,7 +104,7 @@ pub struct Output {
     pub name: String,
 }
 
-pub fn outputs() -> Vec<Output> {
+fn outputs() -> Vec<Output> {
     all_devices()
         .into_iter()
         .filter(|&id| has_output_streams(id))
@@ -128,10 +128,6 @@ pub fn find(name: &str) -> Option<Output> {
         .map(|(id, name)| Output { id, name })
 }
 
-pub fn device_names() -> Vec<String> {
-    all_devices().into_iter().filter_map(name_of).collect()
-}
-
 pub fn default_output() -> Option<Output> {
     let addr = address(
         kAudioHardwarePropertyDefaultOutputDevice,
@@ -139,6 +135,26 @@ pub fn default_output() -> Option<Output> {
     );
     let id = get_u32(kAudioObjectSystemObject, &addr)?;
     name_of(id).map(|name| Output { id, name })
+}
+
+pub fn sample_rate(id: u32) -> Option<f64> {
+    let addr = address(
+        kAudioDevicePropertyNominalSampleRate,
+        kAudioObjectPropertyScopeGlobal,
+    );
+    let mut rate: f64 = 0.0;
+    let mut size = mem::size_of::<f64>() as u32;
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            id,
+            &addr,
+            0,
+            ptr::null(),
+            &mut size,
+            &mut rate as *mut f64 as *mut c_void,
+        )
+    };
+    (status == 0).then_some(rate)
 }
 
 pub fn set_default_output(id: u32) -> Result<()> {
@@ -165,103 +181,12 @@ pub fn set_default_output(id: u32) -> Result<()> {
     Ok(())
 }
 
-const VOLUME_ELEMENTS: [u32; 3] = [0, 1, 2];
-
-fn volume_address(element: u32) -> AudioObjectPropertyAddress {
-    AudioObjectPropertyAddress {
-        mSelector: kAudioDevicePropertyVolumeScalar,
-        mScope: kAudioObjectPropertyScopeOutput,
-        mElement: element,
-    }
-}
-
-pub fn volumes(id: u32) -> Vec<(u32, f32)> {
-    let mut out = Vec::new();
-    for el in VOLUME_ELEMENTS {
-        let addr = volume_address(el);
-        let mut v: f32 = 0.0;
-        let mut size = mem::size_of::<f32>() as u32;
-        let status = unsafe {
-            AudioObjectGetPropertyData(
-                id,
-                &addr,
-                0,
-                ptr::null(),
-                &mut size,
-                &mut v as *mut f32 as *mut c_void,
-            )
-        };
-        if status == 0 {
-            out.push((el, v));
-        }
-    }
-    out
-}
-
-pub fn set_volume(id: u32, value: f32) {
-    for el in VOLUME_ELEMENTS {
-        let addr = volume_address(el);
-        let mut settable: u8 = 0;
-        let ok = unsafe { AudioObjectIsPropertySettable(id, &addr, &mut settable) };
-        if ok != 0 || settable == 0 {
-            continue;
-        }
-        unsafe {
-            AudioObjectSetPropertyData(
-                id,
-                &addr,
-                0,
-                ptr::null(),
-                mem::size_of::<f32>() as u32,
-                &value as *const f32 as *const c_void,
-            );
-        }
-    }
-}
-
-pub fn volume_db(id: u32) -> Option<f32> {
-    let addr = AudioObjectPropertyAddress {
-        mSelector: kAudioDevicePropertyVolumeDecibels,
-        mScope: kAudioObjectPropertyScopeOutput,
-        mElement: 0,
-    };
-    let mut v: f32 = 0.0;
-    let mut size = mem::size_of::<f32>() as u32;
-    let status = unsafe {
-        AudioObjectGetPropertyData(
-            id,
-            &addr,
-            0,
-            ptr::null(),
-            &mut size,
-            &mut v as *mut f32 as *mut c_void,
-        )
-    };
-    (status == 0).then_some(v)
-}
-
-fn is_virtual(id: AudioObjectID) -> bool {
+pub fn is_virtual(id: AudioObjectID) -> bool {
     let addr = address(
         kAudioDevicePropertyTransportType,
         kAudioObjectPropertyScopeGlobal,
     );
     get_u32(id, &addr) == Some(kAudioDeviceTransportTypeVirtual)
-}
-
-fn has_input_streams(id: AudioObjectID) -> bool {
-    let addr = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput);
-    let mut size: u32 = 0;
-    let status = unsafe { AudioObjectGetPropertyDataSize(id, &addr, 0, ptr::null(), &mut size) };
-    status == 0 && size > 0
-}
-
-/// Virtual loopback devices that can be captured from, such as BlackHole.
-pub fn loopback_inputs() -> Vec<String> {
-    all_devices()
-        .into_iter()
-        .filter(|&id| is_virtual(id) && has_input_streams(id))
-        .filter_map(name_of)
-        .collect()
 }
 
 /// Real output devices: those with output streams that are not virtual.

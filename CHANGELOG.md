@@ -3,6 +3,16 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
+## Unreleased
+
+- No more audio driver on macOS. Leungo captures the sound of your Mac
+  directly, so BlackHole is no longer needed and you can uninstall it. Your
+  sound output stays on your own speakers or headphones, and the volume keys
+  control them directly. This needs macOS 14.2 or later; on an older Mac, stay
+  on v0.4.0. macOS asks for the System Audio Recording permission once more
+  after the update.
+- The macOS `.sha256` file works with `shasum -c`.
+
 ## v0.4.0
 
 - A redesigned dashboard that fits one screen: a large now-playing title, a

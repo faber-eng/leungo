@@ -22,7 +22,7 @@ use tray_icon::{Icon, TrayIconBuilder};
 use wry::{NewWindowResponse, WebViewBuilder};
 
 const TRAY_PNG: &[u8] = include_bytes!("../../../assets/brand/tray/leungo-tray-32.png");
-/// How long the engine gets to put the sound output back before it is killed.
+/// How long the engine gets to close the audio tap before it is killed.
 const QUIT_GRACE: Duration = Duration::from_secs(5);
 
 const OPEN: &str = "open";
@@ -140,8 +140,8 @@ fn watch(child: Arc<Mutex<Option<Child>>>, port: u16, proxy: EventLoopProxy<AppE
     });
 }
 
-/// Closes the engine's stdin and waits for it to restore the sound output.
-fn stop_engine(child: &Mutex<Option<Child>>, exe: &std::path::Path) {
+/// Closes the engine's stdin and waits for it to close the audio tap.
+fn stop_engine(child: &Mutex<Option<Child>>) {
     let Some(mut child) = child.lock().ok().and_then(|mut c| c.take()) else {
         return;
     };
@@ -155,7 +155,6 @@ fn stop_engine(child: &Mutex<Option<Child>>, exe: &std::path::Path) {
     }
     let _ = child.kill();
     let _ = child.wait();
-    let _ = Command::new(exe).arg("restore").status();
 }
 
 fn page(title: &str, body: &str) -> String {
@@ -391,7 +390,7 @@ pub fn run() {
             // the Dock icon, or opening the app again
             Event::Reopen { .. } => show(),
             // every way out ends here, including Quit from the Dock and logout
-            Event::LoopDestroyed => stop_engine(&child, &exe),
+            Event::LoopDestroyed => stop_engine(&child),
             _ => {}
         }
         let _ = (&tray, &menu);
