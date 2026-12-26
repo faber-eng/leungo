@@ -1695,7 +1695,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leungo-analysis"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "leungo-eq",
  "num-complex",
@@ -1705,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-app"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "leungo-core",
  "png",
@@ -1716,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-applier-apo"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "leungo-core",
@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-applier-ee"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "leungo-core",
@@ -1739,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-capture-pipewire"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "leungo-core",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-capture-wasapi"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "leungo-core",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-cli"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1784,7 +1784,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "dirs 6.0.0",
@@ -1799,11 +1799,11 @@ dependencies = [
 
 [[package]]
 name = "leungo-dsp"
-version = "0.4.1"
+version = "0.4.2"
 
 [[package]]
 name = "leungo-eq"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "leungo-dsp",
  "serde",
@@ -1812,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-players"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "tracing",
@@ -1822,7 +1822,7 @@ dependencies = [
 
 [[package]]
 name = "leungo-standalone"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "coreaudio-sys",

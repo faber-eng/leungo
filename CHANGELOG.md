@@ -3,6 +3,11 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
+## v0.4.2
+
+- Lyrics follow the song on Windows too, for players that tell Windows how far
+  into the song they are, such as Spotify.
+
 ## v0.4.1
 
 - Album covers show on Windows too, in the middle of the sphere and behind the
