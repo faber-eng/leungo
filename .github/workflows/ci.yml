@@ -48,6 +48,9 @@ jobs:
           target/release/leungo run > engine.log 2>&1 &
           pid=$!
           sleep 10
+          sample "$pid" 1 -file engine.sample >/dev/null || true
+          grep -A45 "leungo-audio" engine.sample | head -60 || true
+          log show --last 1m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "AudioCapture"' | tail -15 || true
           kill -INT "$pid" || true
           wait "$pid" || true
           cat engine.log
