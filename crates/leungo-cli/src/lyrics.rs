@@ -37,13 +37,22 @@ pub struct Lyrics {
 impl Lyrics {
     /// Starts a lookup when the song changed. Returns what the page shows.
     pub fn track(&self, np: &NowPlaying, online: bool) -> Value {
-        let key = [np.title.as_str(), &np.artist, &np.album].join("\n");
+        // Windows can report the last song's length just after a change, so
+        // the right length has to start a new lookup.
+        let length = np
+            .duration_s
+            .map_or(String::new(), |d| d.round().to_string());
+        let key = [np.title.as_str(), &np.artist, &np.album, &length].join("\n");
         let Ok(mut g) = self.inner.lock() else {
             return Value::Null;
         };
         if !online || np.title.is_empty() {
             *g = Inner::default();
             return json!({ "key": key, "status": if online { "missing" } else { "off" } });
+        }
+        if np.from_browser {
+            *g = Inner::default();
+            return json!({ "key": key, "status": "browser" });
         }
         if g.key != key {
             *g = Inner {
@@ -238,6 +247,31 @@ mod tests {
     fn nothing_is_looked_up_while_switched_off() {
         let l = Lyrics::default();
         assert_eq!(l.track(&song(), false)["status"], "off");
+        assert_eq!(l.inner.lock().unwrap().key, "");
+    }
+
+    #[test]
+    fn a_corrected_length_starts_a_new_lookup() {
+        let l = Lyrics::default();
+        let stale = NowPlaying {
+            duration_s: Some(90.0),
+            ..song()
+        };
+        let before = l.track(&stale, true)["key"].clone();
+        let after = l.track(&song(), true);
+        assert_ne!(before, after["key"]);
+        assert_eq!(after["status"], "loading");
+        l.track(&song(), false);
+    }
+
+    #[test]
+    fn a_title_from_a_browser_is_never_looked_up() {
+        let l = Lyrics::default();
+        let video = NowPlaying {
+            from_browser: true,
+            ..song()
+        };
+        assert_eq!(l.track(&video, true)["status"], "browser");
         assert_eq!(l.inner.lock().unwrap().key, "");
     }
 }

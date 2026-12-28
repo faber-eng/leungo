@@ -143,12 +143,13 @@ fn monitor(tx: Sender<String>, now: NowPlayingHandle) -> Result<()> {
         if interface != "org.mpris.MediaPlayer2.Player" {
             continue;
         }
-        let Some((sig, info)) = parse_changed(&changed) else {
+        let Some((sig, mut info)) = parse_changed(&changed) else {
             continue;
         };
         if last.get(&sender) == Some(&sig) {
             continue;
         }
+        info.from_browser = sent_by_browser(&conn, &sender);
         last.insert(sender, sig.clone());
         if let Ok(mut n) = now.lock() {
             *n = Some(info);
@@ -158,6 +159,27 @@ fn monitor(tx: Sender<String>, now: NowPlayingHandle) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether the player behind a unique bus name is a browser. Signals carry only
+/// the unique name. A sender that cannot be named counts as a browser.
+fn sent_by_browser(conn: &zbus::blocking::Connection, sender: &str) -> bool {
+    let names = || -> Result<Vec<String>> {
+        let dbus = zbus::blocking::fdo::DBusProxy::new(conn)?;
+        Ok(dbus
+            .list_names()?
+            .into_iter()
+            .filter(|n| n.as_str().starts_with("org.mpris.MediaPlayer2."))
+            .filter(|n| {
+                dbus.get_name_owner(n.inner().clone())
+                    .is_ok_and(|owner| owner.as_str() == sender)
+            })
+            .map(|n| n.as_str().to_string())
+            .collect())
+    };
+    names().map_or(true, |n| {
+        n.is_empty() || n.iter().any(|n| crate::is_browser(n))
+    })
 }
 
 /// Reads the current track of each running player so the first change after
@@ -195,7 +217,10 @@ fn seed_current_tracks(
             if !sent {
                 sent = true;
                 if let Ok(mut n) = now.lock() {
-                    *n = Some(now_playing(&meta));
+                    *n = Some(NowPlaying {
+                        from_browser: crate::is_browser(name.as_str()),
+                        ..now_playing(&meta)
+                    });
                 }
                 let _ = tx.send(sig);
             }
