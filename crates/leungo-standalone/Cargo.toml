@@ -6,7 +6,7 @@ edition.workspace = true
 [features]
 # Real audio devices through cpal. Off by default so the pure logic (and its
 # tests) build anywhere; the macOS build of the CLI turns it on.
-audio-io = ["dep:cpal", "dep:coreaudio-sys"]
+audio-io = ["dep:cpal", "dep:coreaudio-sys", "dep:objc2", "dep:objc2-foundation"]
 
 [dependencies]
 leungo-core = { workspace = true }
@@ -18,3 +18,5 @@ cpal = { version = "0.15", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 coreaudio-sys = { version = "0.2", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true }

@@ -116,6 +116,9 @@ impl Default for CaptureCfg {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StandaloneCfg {
+    /// Capture with a process tap where macOS has one (14.2 and later). Off,
+    /// or on older versions, the loopback device below is used.
+    pub process_tap: bool,
     /// Part of the loopback device's name. Set the system output to it.
     pub input_device: String,
     /// Part of the real output device's name; empty uses the system default,
@@ -132,6 +135,7 @@ pub struct StandaloneCfg {
 impl Default for StandaloneCfg {
     fn default() -> Self {
         Self {
+            process_tap: true,
             input_device: "BlackHole".into(),
             output_device: String::new(),
             latency_ms: 60,

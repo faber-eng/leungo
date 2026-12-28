@@ -3,6 +3,18 @@
 Each release lists what got better. Builds are unsigned (macOS, Windows) and audio
 has not been verified on all hardware; please report problems.
 
+## Unreleased
+
+- On macOS 14.2 and later, Leungo no longer needs the BlackHole driver or
+  changes your Mac's sound output. It asks to record system audio instead,
+  and if it ever crashes, your apps simply play directly again. Older macOS
+  versions keep using BlackHole.
+- On macOS, Leungo asks to be moved to Applications when opened from its disk
+  image. Ejecting the image used to leave a stuck engine behind, and the next
+  start failed with "Address already in use". A stuck engine is now cleared.
+- On macOS, the sound no longer runs late for minutes after a short stall.
+- The `.sha256` file of the Mac download can be checked with `shasum -c`.
+
 ## v0.4.2
 
 - Lyrics follow the song on Windows too, for players that tell Windows how far

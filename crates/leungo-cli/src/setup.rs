@@ -1,6 +1,6 @@
 //! First-run checks for what each platform needs besides leungo, and a
 //! guided install of the one piece it can fetch: the BlackHole 2ch loopback
-//! driver on macOS, Equalizer APO on Windows.
+//! driver on macOS before 14.2, Equalizer APO on Windows.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::path::Path;
@@ -98,7 +98,20 @@ fn any_matches<'a>(mut names: impl Iterator<Item = &'a str>, needle: &str) -> bo
 }
 
 #[cfg(target_os = "macos")]
+pub fn uses_tap(input_device: &str) -> bool {
+    input_device == leungo_standalone::io::SYSTEM_AUDIO
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn uses_tap(_input_device: &str) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
 pub fn driver_present(input_device: &str) -> bool {
+    if uses_tap(input_device) {
+        return true;
+    }
     match leungo_standalone::io::list_devices() {
         Ok(list) => any_matches(
             list.iter().filter(|d| d.input).map(|d| d.name.as_str()),
@@ -313,14 +326,39 @@ pub fn device_lost(loopback: &str, wanted_output: &str) -> bool {
 /// Devices the dashboard offers: loopback-like outputs are left out so the
 /// engine cannot be pointed back at its own input.
 #[cfg(target_os = "macos")]
-pub fn choices(_loopback: &str) -> Choices {
+pub fn choices(loopback: &str) -> Choices {
     Choices {
-        inputs: leungo_standalone::route::loopback_inputs(),
+        inputs: if uses_tap(loopback) {
+            vec![loopback.to_string()]
+        } else {
+            leungo_standalone::route::loopback_inputs()
+        },
         outputs: leungo_standalone::route::real_outputs()
             .into_iter()
             .map(|o| o.name)
             .collect(),
     }
+}
+
+/// What to capture: every other app through a process tap where macOS has
+/// one, else the loopback device.
+pub fn capture(cfg: &leungo_core::Config) -> String {
+    #[cfg(target_os = "macos")]
+    if cfg.standalone.process_tap && leungo_standalone::tap::available() {
+        return leungo_standalone::io::SYSTEM_AUDIO.to_string();
+    }
+    sane_capture(&cfg.standalone.input_device)
+}
+
+/// Opens the settings page where macOS lists who may record system audio.
+pub fn open_audio_permission() -> Result<()> {
+    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture";
+    let status = Command::new("open")
+        .arg(page)
+        .status()
+        .context("run open")?;
+    ensure!(status.success(), "could not open System Settings");
+    Ok(())
 }
 
 /// The capture device must be a virtual loopback; a real input such as a

@@ -78,6 +78,8 @@ pub struct GuiShared {
     /// Where the engine records from when the platform picks it itself
     /// (Linux). Empty when the user chooses devices.
     pub capture_source: String,
+    /// macOS: apps are playing but nothing reaches leungo.
+    pub unheard: AtomicBool,
     pub presence: Arc<Presence>,
     pub headphones: crate::headphones::Headphones,
     pub lyrics: crate::lyrics::Lyrics,
@@ -94,6 +96,10 @@ pub struct SetupShared {
 /// Set on the copy `restart_soon` starts, which has to wait for the old
 /// process to let go of the port.
 const RESTARTED_ENV: &str = "LEUNGO_RESTARTED";
+
+/// Set by `restart_soon`: the loops stop, and `run_gui` starts leungo again
+/// once everything is closed.
+static RESTART: AtomicBool = AtomicBool::new(false);
 
 fn bind(port: u16) -> Result<TcpListener> {
     let restarted = std::env::var_os(RESTARTED_ENV).is_some();
@@ -182,6 +188,7 @@ fn wait_for_setup(
         devices: (devices.0.to_string(), devices.1.to_string()),
         active: devices.1.to_string(),
         capture_source: String::new(),
+        unheard: AtomicBool::new(false),
         presence: presence.clone(),
         headphones: crate::headphones::Headphones::new(48_000.0),
         lyrics: Default::default(),
@@ -189,6 +196,10 @@ fn wait_for_setup(
     let mut last_check = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
         serve_once(listener, &shared);
+        if RESTART.load(Ordering::Relaxed) {
+            stop.store(true, Ordering::Relaxed);
+            break;
+        }
         if quit_on_close && presence.gone() {
             stop.store(true, Ordering::Relaxed);
             break;
@@ -224,6 +235,20 @@ pub fn run_gui(
     quit_on_close: bool,
     quit_with_parent: bool,
 ) -> Result<()> {
+    run_once(cfg, port, open_browser, quit_on_close, quit_with_parent)?;
+    if RESTART.load(Ordering::Relaxed) {
+        return restart();
+    }
+    Ok(())
+}
+
+fn run_once(
+    cfg: Config,
+    port: u16,
+    open_browser: bool,
+    quit_on_close: bool,
+    quit_with_parent: bool,
+) -> Result<()> {
     cfg.validate()?;
     let gui_open = cfg.gui.open.clone();
     let mut cfg = cfg;
@@ -240,7 +265,9 @@ pub fn run_gui(
         stop_when_stdin_closes(stop.clone())?;
     }
 
-    cfg.standalone.input_device = crate::setup::sane_capture(&cfg.standalone.input_device);
+    let loopback = crate::setup::sane_capture(&cfg.standalone.input_device);
+    cfg.standalone.input_device = crate::setup::capture(&cfg);
+    let tapped = crate::setup::uses_tap(&cfg.standalone.input_device);
     let devices = (
         cfg.standalone.input_device.clone(),
         cfg.standalone.output_device.clone(),
@@ -319,11 +346,16 @@ pub fn run_gui(
         devices.1.clone()
     };
     let mut route = None;
-    if managed {
-        let (r, real) = crate::routing::Route::engage(&devices.0, &devices.1)?;
+    if tapped || managed {
+        let (r, real) = if tapped {
+            crate::routing::Route::for_tap(&loopback, &devices.1)?
+        } else {
+            let (r, real) = crate::routing::Route::engage(&devices.0, &devices.1)?;
+            (Some(r), real)
+        };
         active = real.clone();
         cfg.standalone.output_device = real;
-        route = Some(r);
+        route = r;
     } else if let Some(blocker) = crate::setup::blocker(&devices.0, &devices.1) {
         wait(blocker, &devices.1, &mut already_open)?;
     }
@@ -336,10 +368,14 @@ pub fn run_gui(
     if let Some(r) = route.as_ref() {
         r.prepare();
     }
-    let mut platform = crate::platform::setup(&mut cfg, stop.clone())?;
+    let mut platform = match crate::platform::setup(&mut cfg, stop.clone()) {
+        // quit while macOS was still asking for permission
+        Err(_) if stop.load(Ordering::Relaxed) => return Ok(()),
+        p => p?,
+    };
     if let Some(r) = route.as_mut() {
         r.activate()?;
-        if let Some(set) = platform.set_makeup_db.take() {
+        if !tapped && let Some(set) = platform.set_makeup_db.take() {
             r.sync_volume(&active, set, stop.clone());
         }
     }
@@ -364,6 +400,8 @@ pub fn run_gui(
         engine.set_track_events(rx);
     }
     let now_playing = platform.now_playing;
+    #[cfg(target_os = "macos")]
+    let tap = platform.tap;
 
     let engine_handle = std::thread::Builder::new()
         .name("ae-engine".into())
@@ -413,6 +451,7 @@ pub fn run_gui(
         devices,
         active,
         capture_source,
+        unheard: AtomicBool::new(false),
         presence,
         headphones: crate::headphones::Headphones::new(fs),
         lyrics: Default::default(),
@@ -427,16 +466,25 @@ pub fn run_gui(
     let mut last_health = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
         serve_once(&listener, &shared);
-        if quit_on_close && shared.presence.gone() {
+        if RESTART.load(Ordering::Relaxed) || (quit_on_close && shared.presence.gone()) {
             break;
         }
         if last_health.elapsed() >= Duration::from_secs(2) {
             last_health = std::time::Instant::now();
             let lost = crate::setup::device_lost(&shared.devices.0, &shared.active);
-            let follows_default = cfg!(windows) || (managed && shared.devices.1.is_empty());
+            let follows_default =
+                cfg!(windows) || ((tapped || managed) && shared.devices.1.is_empty());
             let moved =
                 follows_default && crate::setup::default_moved(&shared.devices.0, &shared.active);
-            if lost || moved {
+            #[cfg(target_os = "macos")]
+            let stale = tap.stale.load(Ordering::Relaxed);
+            #[cfg(not(target_os = "macos"))]
+            let stale = false;
+            #[cfg(target_os = "macos")]
+            shared
+                .unheard
+                .store(tap.blocked.load(Ordering::Relaxed), Ordering::Relaxed);
+            if lost || moved || stale {
                 restart_soon();
             }
         }
@@ -627,6 +675,7 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
                 // Linux and Windows have nothing to choose: leungo listens
                 // to the system mix and the EQ runs on the system output.
                 "selectable": cfg!(target_os = "macos"),
+                "tap": crate::setup::uses_tap(&shared.devices.0),
                 "platform": std::env::consts::OS,
                 "captureSource": shared.capture_source,
             });
@@ -674,6 +723,12 @@ fn handle_conn(mut stream: TcpStream, shared: &GuiShared) {
                 respond(&mut stream, 200, "application/json", b"{\"ok\":true}");
             } else {
                 respond(&mut stream, 400, "text/plain", b"unknown mode");
+            }
+        }
+        ("POST", "/api/audio-permission") if cfg!(target_os = "macos") => {
+            match crate::setup::open_audio_permission() {
+                Ok(()) => respond(&mut stream, 200, "application/json", b"{\"ok\":true}"),
+                Err(e) => respond(&mut stream, 500, "text/plain", format!("{e:#}").as_bytes()),
             }
         }
         ("POST", p) if p.starts_with("/api/accent/") => {
@@ -806,30 +861,32 @@ fn percent_decode(s: &str) -> String {
 /// Replaces this process with a fresh copy of itself so the engine reopens
 /// the chosen devices; the browser window is left alone.
 fn restart_soon() {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(300));
-        let _ = crate::routing::restore_saved();
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        let mut args: Vec<String> = std::env::args().skip(1).collect();
-        if !args.iter().any(|a| a == "--no-open") {
-            args.push("--no-open".into());
-        }
-        let mut cmd = std::process::Command::new(exe);
-        cmd.args(args);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let err = cmd.exec();
-            tracing::warn!("restart failed: {err}");
-        }
-        #[cfg(windows)]
-        match cmd.env(RESTARTED_ENV, "1").spawn() {
-            Ok(_) => std::process::exit(0),
-            Err(err) => tracing::warn!("restart failed: {err}"),
-        }
-    });
+    RESTART.store(true, Ordering::Relaxed);
+}
+
+/// Replaces this process with a new one. The audio devices are closed and
+/// the sound output is restored by now.
+fn restart() -> Result<()> {
+    let _ = crate::routing::restore_saved();
+    let exe = std::env::current_exe().context("find leungo's own path")?;
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.iter().any(|a| a == "--no-open") {
+        args.push("--no-open".into());
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(cmd.exec()).context("restart leungo")
+    }
+    #[cfg(not(unix))]
+    {
+        cmd.env(RESTARTED_ENV, "1")
+            .spawn()
+            .context("restart leungo")?;
+        Ok(())
+    }
 }
 
 fn start_install(setup: &SetupShared) {
@@ -930,6 +987,7 @@ fn state_json(shared: &GuiShared) -> serde_json::Value {
         "mode": paths::load_ui_mode(),
         "accent": paths::load_accent(),
         "online": online,
+        "unheard": shared.unheard.load(Ordering::Relaxed),
         "headphones": shared.headphones.state(),
     })
 }

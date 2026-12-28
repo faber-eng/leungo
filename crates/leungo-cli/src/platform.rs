@@ -2,8 +2,8 @@
 //! where track information comes from.
 //!
 //! Linux captures the default sink's monitor and drives EasyEffects. macOS
-//! captures a loopback device (BlackHole), equalizes in process and plays to
-//! the real output. Windows captures every app but leungo and writes the EQ
+//! captures the other apps with a process tap (a loopback device such as
+//! BlackHole before 14.2), equalizes in process and plays to the real output. Windows captures every app but leungo and writes the EQ
 //! for Equalizer APO.
 
 use anyhow::Result;
@@ -18,6 +18,8 @@ pub struct Platform {
     pub track_events: Option<Receiver<String>>,
     pub now_playing: Option<leungo_players::NowPlayingHandle>,
     pub set_makeup_db: Option<Box<dyn Fn(f32) + Send>>,
+    #[cfg(target_os = "macos")]
+    pub tap: Arc<leungo_standalone::tap::Flags>,
 }
 
 fn players(
@@ -92,6 +94,7 @@ pub fn setup(cfg: &mut Config, stop: Arc<AtomicBool>) -> Result<Platform> {
         track_events,
         now_playing,
         set_makeup_db: Some(Box::new(move |db| makeup.set_db(db))),
+        tap: running.tap,
     })
 }
 

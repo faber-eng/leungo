@@ -4,7 +4,7 @@ use std::mem;
 use std::os::raw::c_void;
 use std::ptr;
 
-fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
+pub(crate) fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress {
         mSelector: selector,
         mScope: scope,
@@ -12,7 +12,7 @@ fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
     }
 }
 
-fn get_u32(object: AudioObjectID, addr: &AudioObjectPropertyAddress) -> Option<u32> {
+pub(crate) fn get_u32(object: AudioObjectID, addr: &AudioObjectPropertyAddress) -> Option<u32> {
     let mut value: u32 = 0;
     let mut size = mem::size_of::<u32>() as u32;
     let status = unsafe {
@@ -70,10 +70,12 @@ fn has_output_streams(id: AudioObjectID) -> bool {
 }
 
 fn all_devices() -> Vec<AudioObjectID> {
-    let addr = address(
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeGlobal,
-    );
+    object_ids(kAudioHardwarePropertyDevices)
+}
+
+/// A list of objects the audio system keeps, such as devices or processes.
+pub(crate) fn object_ids(selector: u32) -> Vec<AudioObjectID> {
+    let addr = address(selector, kAudioObjectPropertyScopeGlobal);
     let mut size: u32 = 0;
     let status = unsafe {
         AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &addr, 0, ptr::null(), &mut size)
@@ -95,6 +97,7 @@ fn all_devices() -> Vec<AudioObjectID> {
     if status != 0 {
         return Vec::new();
     }
+    ids.truncate(size as usize / mem::size_of::<AudioObjectID>());
     ids
 }
 

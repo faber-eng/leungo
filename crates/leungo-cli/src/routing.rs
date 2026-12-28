@@ -1,5 +1,7 @@
 //! Keeps the system output pointed at the loopback device while leungo runs,
-//! plays to the user's real device, and puts the previous output back.
+//! plays to the user's real device, and puts the previous output back. With a
+//! process tap the system output already is the real device, and is only
+//! changed when the user picked another one.
 
 use anyhow::Result;
 #[cfg(target_os = "macos")]
@@ -117,6 +119,21 @@ impl Route {
             },
             real,
         ))
+    }
+
+    /// For the process tap. `None` when the system output is where leungo
+    /// plays, so there is nothing to change or restore. `loopback` is still
+    /// avoided: a crash of a version that used it can leave it selected.
+    pub fn for_tap(loopback: &str, pinned: &str) -> Result<(Option<Self>, String)> {
+        let (mut route, real) = Self::engage(loopback, pinned)?;
+        route.loopback_id = None;
+        let default = leungo_standalone::route::default_output().map(|o| o.name);
+        if default.as_deref() == Some(real.as_str()) {
+            route.original = None;
+            let _ = std::fs::remove_file(paths::route_path());
+            return Ok((None, real));
+        }
+        Ok((Some(route), real))
     }
 
     pub fn activate(&mut self) -> Result<()> {
@@ -243,6 +260,10 @@ pub struct Route;
 #[cfg(not(target_os = "macos"))]
 impl Route {
     pub fn engage(_loopback: &str, _pinned: &str) -> Result<(Self, String)> {
+        anyhow::bail!("output routing applies to macOS")
+    }
+
+    pub fn for_tap(_loopback: &str, _pinned: &str) -> Result<(Option<Self>, String)> {
         anyhow::bail!("output routing applies to macOS")
     }
 

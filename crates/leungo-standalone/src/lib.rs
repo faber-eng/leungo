@@ -14,3 +14,5 @@ pub mod io;
 
 #[cfg(all(feature = "audio-io", target_os = "macos"))]
 pub mod route;
+#[cfg(all(feature = "audio-io", target_os = "macos"))]
+pub mod tap;
