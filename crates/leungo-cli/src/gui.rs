@@ -97,6 +97,10 @@ pub struct SetupShared {
 /// process to let go of the port.
 const RESTARTED_ENV: &str = "LEUNGO_RESTARTED";
 
+/// Set by `restart_soon`: the loops stop, and `run_gui` starts leungo again
+/// once everything is closed.
+static RESTART: AtomicBool = AtomicBool::new(false);
+
 fn bind(port: u16) -> Result<TcpListener> {
     let restarted = std::env::var_os(RESTARTED_ENV).is_some();
     let mut attempt = 0;
@@ -192,6 +196,10 @@ fn wait_for_setup(
     let mut last_check = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
         serve_once(listener, &shared);
+        if RESTART.load(Ordering::Relaxed) {
+            stop.store(true, Ordering::Relaxed);
+            break;
+        }
         if quit_on_close && presence.gone() {
             stop.store(true, Ordering::Relaxed);
             break;
@@ -221,6 +229,20 @@ fn stop_when_stdin_closes(stop: Arc<AtomicBool>) -> Result<()> {
 }
 
 pub fn run_gui(
+    cfg: Config,
+    port: u16,
+    open_browser: bool,
+    quit_on_close: bool,
+    quit_with_parent: bool,
+) -> Result<()> {
+    run_once(cfg, port, open_browser, quit_on_close, quit_with_parent)?;
+    if RESTART.load(Ordering::Relaxed) {
+        return restart();
+    }
+    Ok(())
+}
+
+fn run_once(
     cfg: Config,
     port: u16,
     open_browser: bool,
@@ -346,7 +368,11 @@ pub fn run_gui(
     if let Some(r) = route.as_ref() {
         r.prepare();
     }
-    let mut platform = crate::platform::setup(&mut cfg, stop.clone())?;
+    let mut platform = match crate::platform::setup(&mut cfg, stop.clone()) {
+        // quit while macOS was still asking for permission
+        Err(_) if stop.load(Ordering::Relaxed) => return Ok(()),
+        p => p?,
+    };
     if let Some(r) = route.as_mut() {
         r.activate()?;
         if !tapped && let Some(set) = platform.set_makeup_db.take() {
@@ -440,7 +466,7 @@ pub fn run_gui(
     let mut last_health = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
         serve_once(&listener, &shared);
-        if quit_on_close && shared.presence.gone() {
+        if RESTART.load(Ordering::Relaxed) || (quit_on_close && shared.presence.gone()) {
             break;
         }
         if last_health.elapsed() >= Duration::from_secs(2) {
@@ -835,30 +861,32 @@ fn percent_decode(s: &str) -> String {
 /// Replaces this process with a fresh copy of itself so the engine reopens
 /// the chosen devices; the browser window is left alone.
 fn restart_soon() {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(300));
-        let _ = crate::routing::restore_saved();
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        let mut args: Vec<String> = std::env::args().skip(1).collect();
-        if !args.iter().any(|a| a == "--no-open") {
-            args.push("--no-open".into());
-        }
-        let mut cmd = std::process::Command::new(exe);
-        cmd.args(args);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            let err = cmd.exec();
-            tracing::warn!("restart failed: {err}");
-        }
-        #[cfg(windows)]
-        match cmd.env(RESTARTED_ENV, "1").spawn() {
-            Ok(_) => std::process::exit(0),
-            Err(err) => tracing::warn!("restart failed: {err}"),
-        }
-    });
+    RESTART.store(true, Ordering::Relaxed);
+}
+
+/// Replaces this process with a new one. The audio devices are closed and
+/// the sound output is restored by now.
+fn restart() -> Result<()> {
+    let _ = crate::routing::restore_saved();
+    let exe = std::env::current_exe().context("find leungo's own path")?;
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.iter().any(|a| a == "--no-open") {
+        args.push("--no-open".into());
+    }
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(cmd.exec()).context("restart leungo")
+    }
+    #[cfg(not(unix))]
+    {
+        cmd.env(RESTARTED_ENV, "1")
+            .spawn()
+            .context("restart leungo")?;
+        Ok(())
+    }
 }
 
 fn start_install(setup: &SetupShared) {

@@ -12,6 +12,8 @@ has not been verified on all hardware; please report problems.
 - On macOS, Leungo asks to be moved to Applications when opened from its disk
   image. Ejecting the image used to leave a stuck engine behind, and the next
   start failed with "Address already in use". A stuck engine is now cleared.
+- On macOS, the sound no longer runs late for minutes after a short stall.
+- The `.sha256` file of the Mac download can be checked with `shasum -c`.
 
 ## v0.4.2
 

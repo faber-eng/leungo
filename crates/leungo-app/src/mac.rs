@@ -54,7 +54,8 @@ fn engine_path(app: &Path) -> PathBuf {
     }
 }
 
-/// True inside a mounted .dmg. Ejecting it takes the program's code away
+/// True inside a mounted .dmg, and in the read-only copy macOS runs a freshly
+/// downloaded app from (app translocation). Ejecting it takes the program's code away
 /// while it runs: the engine then spins, keeps its port and cannot quit.
 fn on_read_only_disk(app: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -350,7 +351,10 @@ pub fn run() {
     let home = format!("http://127.0.0.1:{port}");
     let local = format!("{home}/");
     let webview = WebViewBuilder::new()
-        .with_html(page("Starting Leungo", ""))
+        .with_html(page(
+            "Starting Leungo",
+            "If macOS asks to record system audio, click Allow.",
+        ))
         .with_navigation_handler(move |url| {
             let stays = !url.starts_with("http") || url.starts_with(&local);
             if !stays {
@@ -368,11 +372,11 @@ pub fn run() {
     let engine = if on_read_only_disk(&exe) {
         Err(page(
             "Move Leungo to Applications first",
-            "You opened Leungo from its disk image. It would stop working once \
-             the image is ejected.\n\n\
+            "Leungo was opened from its disk image or from a temporary copy that \
+             macOS made, and would stop working once that is gone.\n\n\
              1. Quit Leungo.\n\
-             2. Drag Leungo to Applications.\n\
-             3. Eject the disk image and open Leungo from Applications.",
+             2. In Finder, drag Leungo to Applications.\n\
+             3. Open Leungo from Applications.",
         ))
     } else {
         clear_orphans(&exe, port);

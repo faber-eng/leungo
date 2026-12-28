@@ -79,5 +79,6 @@ ln -s /Applications "$STAGE/Applications"
 DMG="$OUT/Leungo-${VERSION}-macos-arm64.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Leungo" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+# the bare file name, so the check works wherever the files are downloaded
+(cd "$OUT" && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
 rm -rf "$STAGE"

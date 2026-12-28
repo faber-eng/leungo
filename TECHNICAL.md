@@ -511,7 +511,9 @@ On macOS 14.2 and later the capture is a Core Audio process tap
   so it comes back when Leungo stops or crashes. Without permission macOS
   delivers silence instead of an error, so Leungo first listens without
   muting and swaps in a muting tap at the first signal. If apps play and the
-  tap stays silent for 5 s, the dashboard points to the permission.
+  tap stays silent for 5 s, the dashboard points to the permission. After 10 s
+  of silence the listening tap comes back, so taking the permission away
+  should not leave the Mac muted (that case is *unverified*).
 - **Measured** on macOS 26.6.1 with a 1 kHz tone and a -12 dB band, recorded
   at the output: 0.100 before, 0.025 while running, 0.100 after.
 - **Output:** the system output stays as it is. Only if you pick another
@@ -536,7 +538,9 @@ For both:
 - **Clocks:** capture and output run on separate clocks. A small controller
   absorbs the drift with a resampler. It's unit-tested against simulated
   drift; long sessions on real hardware are *unverified*.
-- **Latency:** about `latency_ms = 60` ms.
+- **Latency:** about `latency_ms = 60` ms. If processing is held up and the
+  output queue grows past twice its target, the oldest sound is dropped with
+  a 5 ms crossfade instead of being worked off over minutes.
 - **App:** `Leungo.app` is `leungo-app`, a window on the dashboard and a menu
   bar item. It runs the engine as a child (`leungo-bin gui
   --quit-with-parent`), which keeps normal and realtime priorities. The

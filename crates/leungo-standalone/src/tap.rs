@@ -22,6 +22,8 @@ use std::{mem, ptr};
 
 /// Takes interleaved samples and their channel count.
 pub type Sink = Box<dyn Fn(&[f32], usize) + Send + Sync>;
+/// Forgets what the sink took but nobody processed yet.
+pub type Discard = Box<dyn Fn() + Send>;
 
 const UNMUTED: isize = 0;
 /// Muted only while leungo reads the tap, so a crash gives the sound back.
@@ -30,6 +32,12 @@ const MUTED_WHEN_TAPPED: isize = 2;
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 const STALLED_AFTER: Duration = Duration::from_secs(3);
 const UNHEARD_AFTER: Duration = Duration::from_secs(5);
+/// Once music has come through, silence is mostly a pause, so the permission
+/// is suspected later.
+const UNHEARD_AGAIN_AFTER: Duration = Duration::from_secs(30);
+/// Silence after which a muting tap is swapped back for a listening one. If
+/// the permission was taken away, the apps are heard again from then on.
+const SILENT_AFTER: Duration = Duration::from_secs(10);
 
 type CreateTap = unsafe extern "C" fn(*const AnyObject, *mut AudioObjectID) -> OSStatus;
 type DestroyTap = unsafe extern "C" fn(AudioObjectID) -> OSStatus;
@@ -106,7 +114,7 @@ impl RawTap {
         })
     }
 
-    fn rate(&self) -> Option<f64> {
+    fn format(&self) -> Option<AudioStreamBasicDescription> {
         let addr = address(kAudioTapPropertyFormat, kAudioObjectPropertyScopeGlobal);
         let mut f: AudioStreamBasicDescription = unsafe { mem::zeroed() };
         let mut size = mem::size_of_val(&f) as u32;
@@ -120,8 +128,19 @@ impl RawTap {
                 &mut f as *mut _ as *mut c_void,
             )
         };
-        (status == 0 && f.mSampleRate > 0.0).then_some(f.mSampleRate)
+        (status == 0 && f.mSampleRate > 0.0).then_some(f)
     }
+}
+
+/// `io_proc` reads interleaved 32-bit floats; anything else would come out
+/// as loud noise.
+fn readable(f: &AudioStreamBasicDescription) -> bool {
+    f.mFormatID == kAudioFormatLinearPCM
+        && f.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        && f.mFormatFlags & (kAudioFormatFlagIsBigEndian | kAudioFormatFlagIsNonInterleaved) == 0
+        && f.mBitsPerChannel == 32
+        && f.mChannelsPerFrame > 0
+        && f.mBytesPerFrame == 4 * f.mChannelsPerFrame
 }
 
 impl Drop for RawTap {
@@ -211,12 +230,16 @@ impl Reader {
 impl Drop for Reader {
     fn drop(&mut self) {
         unsafe {
+            let mut unused = true;
             if self.proc_id.is_some() {
                 AudioDeviceStop(self.device, self.proc_id);
-                AudioDeviceDestroyIOProcID(self.device, self.proc_id);
+                unused = AudioDeviceDestroyIOProcID(self.device, self.proc_id) == 0;
             }
             AudioHardwareDestroyAggregateDevice(self.device);
-            drop(Box::from_raw(self.callback));
+            // leaked otherwise: io_proc could still be called with it
+            if unused {
+                drop(Box::from_raw(self.callback));
+            }
         }
     }
 }
@@ -298,9 +321,14 @@ pub struct Flags {
 pub struct Tap {
     reader: Option<Reader>,
     sink: Arc<Sink>,
+    discard: Discard,
     own: AudioObjectID,
     rate: f64,
     live: bool,
+    /// A signal has come through since the start.
+    heard: bool,
+    /// The last signal while live.
+    signal: Instant,
     flags: Arc<Flags>,
     checked: Instant,
     calls: u64,
@@ -311,7 +339,7 @@ pub struct Tap {
 impl Tap {
     /// Call after the output stream has started: leungo has to be left out
     /// of the tap, or it would hear itself and feed back.
-    pub fn start(sink: Sink, flags: Arc<Flags>) -> Result<Self> {
+    pub fn start(sink: Sink, discard: Discard, flags: Arc<Flags>) -> Result<Self> {
         let sink = Arc::new(sink);
         let own = (0..40)
             .find_map(|i| {
@@ -322,14 +350,20 @@ impl Tap {
             })
             .context("macOS does not list leungo as an audio process")?;
         let reader = Reader::start(sink.clone(), own, UNMUTED)?;
-        let rate = reader.tap.rate().context("process tap has no format")?;
+        let format = reader.tap.format().context("process tap has no format")?;
+        if !readable(&format) {
+            bail!("the process tap has an unsupported format: {format:?}");
+        }
         let now = Instant::now();
         Ok(Tap {
             reader: Some(reader),
             sink,
+            discard,
             own,
-            rate,
+            rate: format.mSampleRate,
             live: false,
+            heard: false,
+            signal: now,
             flags,
             checked: now,
             calls: 0,
@@ -345,12 +379,14 @@ impl Tap {
     /// Takes over from the apps' own sound at the first real signal. False
     /// while they are still heard directly and leungo must stay silent.
     pub fn take_over(&mut self, block: &[f32]) -> bool {
-        if self.live {
-            return true;
+        let silent = block.iter().all(|s| *s == 0.0);
+        if !silent {
+            self.signal = Instant::now();
         }
-        if block.iter().all(|s| *s == 0.0) {
-            return false;
+        if self.live || silent {
+            return self.live;
         }
+        self.heard = true;
         self.flags.blocked.store(false, Ordering::Relaxed);
         self.unheard = None;
         self.live = self.open(MUTED_WHEN_TAPPED);
@@ -362,21 +398,27 @@ impl Tap {
     }
 
     /// Regular upkeep: reopens a tap that stopped (sleep) or stays silent
-    /// (permission given after the start).
+    /// (permission given after the start, or taken away). This runs on the
+    /// audio thread, so the apps are only looked up when something is off.
     pub fn tend(&mut self) {
         if self.checked.elapsed() < CHECK_EVERY {
             return;
         }
         self.checked = Instant::now();
         let calls = self.reader.as_ref().map_or(0, Reader::calls);
-        if calls != self.calls {
+        let advancing = calls != self.calls;
+        if advancing {
             self.calls = calls;
             self.called = Instant::now();
         }
-        if let Some(rate) = self.reader.as_ref().and_then(|r| r.tap.rate())
-            && rate != self.rate
+        if let Some(format) = self.reader.as_ref().and_then(|r| r.tap.format())
+            && (format.mSampleRate != self.rate || !readable(&format))
         {
             self.flags.stale.store(true, Ordering::Relaxed);
+        }
+        let quiet = self.live && self.signal.elapsed() >= SILENT_AFTER;
+        if self.live && advancing && !quiet {
+            return;
         }
         let playing = another_app_plays(self.own);
         if !playing {
@@ -385,13 +427,21 @@ impl Tap {
             return;
         }
         let stalled = self.called.elapsed() >= STALLED_AFTER;
+        let patience = if self.heard {
+            UNHEARD_AGAIN_AFTER
+        } else {
+            UNHEARD_AFTER
+        };
         let unheard =
-            !self.live && self.unheard.get_or_insert_with(Instant::now).elapsed() >= UNHEARD_AFTER;
+            !self.live && self.unheard.get_or_insert_with(Instant::now).elapsed() >= patience;
         if unheard {
             self.flags.blocked.store(true, Ordering::Relaxed);
         }
-        if stalled || unheard {
-            tracing::debug!("reopening the process tap (stalled {stalled}, silent {unheard})");
+        if stalled || unheard || quiet {
+            tracing::debug!(
+                "reopening the process tap (stalled {stalled}, silent {})",
+                unheard || quiet
+            );
             self.reopen();
         }
     }
@@ -404,6 +454,8 @@ impl Tap {
 
     fn open(&mut self, mute: isize) -> bool {
         self.reader = None;
+        // the apps played this themselves while the old tap listened
+        (self.discard)();
         self.calls = 0;
         self.called = Instant::now();
         match Reader::start(self.sink.clone(), self.own, mute) {
@@ -411,5 +463,31 @@ impl Tap {
             Err(e) => tracing::warn!("{e:#}"),
         }
         self.reader.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_interleaved_floats_are_read() {
+        let mut f: AudioStreamBasicDescription = unsafe { mem::zeroed() };
+        f.mSampleRate = 48_000.0;
+        f.mFormatID = kAudioFormatLinearPCM;
+        f.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+        f.mBitsPerChannel = 32;
+        f.mChannelsPerFrame = 2;
+        f.mBytesPerFrame = 8;
+        assert!(readable(&f));
+        let with = |change: fn(&mut AudioStreamBasicDescription)| {
+            let mut g = f;
+            change(&mut g);
+            readable(&g)
+        };
+        assert!(!with(|g| g.mFormatFlags = kAudioFormatFlagIsSignedInteger));
+        assert!(!with(|g| g.mFormatFlags |= kAudioFormatFlagIsNonInterleaved));
+        assert!(!with(|g| g.mBitsPerChannel = 64));
+        assert!(!with(|g| g.mBytesPerFrame = 4));
     }
 }
