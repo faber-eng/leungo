@@ -9,6 +9,9 @@ has not been verified on all hardware; please report problems.
   changes your Mac's sound output. It asks to record system audio instead,
   and if it ever crashes, your apps simply play directly again. Older macOS
   versions keep using BlackHole.
+- On macOS, Leungo asks to be moved to Applications when opened from its disk
+  image. Ejecting the image used to leave a stuck engine behind, and the next
+  start failed with "Address already in use". A stuck engine is now cleared.
 
 ## v0.4.2
 

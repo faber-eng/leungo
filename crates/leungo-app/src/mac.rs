@@ -7,7 +7,7 @@ use leungo_core::paths;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,6 +25,9 @@ const TRAY_PNG: &[u8] = include_bytes!("../../../assets/brand/tray/leungo-tray-3
 /// How long the engine gets to put the sound output back before it is killed.
 const QUIT_GRACE: Duration = Duration::from_secs(5);
 
+/// Longer than an engine normally needs to quit after its app.
+const ORPHAN_GRACE: Duration = Duration::from_secs(3);
+
 const OPEN: &str = "open";
 const SOUND: &str = "sound";
 const QUIT: &str = "quit";
@@ -41,7 +44,7 @@ enum AppEvent {
 /// `leungo` in a cargo build directory. The bundle's own executable is
 /// `Leungo`, which is the same file as `leungo` on a case-insensitive disk,
 /// so that name is never tried from there.
-fn engine_path(app: &std::path::Path) -> PathBuf {
+fn engine_path(app: &Path) -> PathBuf {
     let bundled = app.with_file_name("leungo-bin");
     let is_bundle = app.file_name().is_some_and(|n| n == "Leungo");
     if is_bundle || bundled.is_file() {
@@ -49,6 +52,65 @@ fn engine_path(app: &std::path::Path) -> PathBuf {
     } else {
         app.with_file_name("leungo")
     }
+}
+
+/// True inside a mounted .dmg. Ejecting it takes the program's code away
+/// while it runs: the engine then spins, keeps its port and cannot quit.
+fn on_read_only_disk(app: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(app.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut fs = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: `path` ends in NUL and statfs fills `fs` when it returns 0
+    unsafe {
+        libc::statfs(path.as_ptr(), fs.as_mut_ptr()) == 0
+            && fs.assume_init().f_flags & libc::MNT_RDONLY as u32 != 0
+    }
+}
+
+/// Engines on `port` whose app is gone, from `ps -xo pid=,ppid=,command=`.
+fn orphans(ps: &str, port: u16) -> Vec<i32> {
+    let port = port.to_string();
+    ps.lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let pid = words.next()?.parse().ok()?;
+            let orphan = words.next()? == "1";
+            let command: Vec<&str> = words.collect();
+            let engine = line.contains("/leungo-bin gui ")
+                && command.contains(&"--quit-with-parent")
+                && command.windows(2).any(|w| w == ["--port", &port]);
+            (orphan && engine).then_some(pid)
+        })
+        .collect()
+}
+
+/// An engine quits with its app, so one that is still there after a moment
+/// hangs and has to be killed to free the port.
+fn clear_orphans(exe: &Path, port: u16) {
+    let list = || {
+        let out = Command::new("ps")
+            .args(["-xo", "pid=,ppid=,command="])
+            .output();
+        out.map(|o| orphans(&String::from_utf8_lossy(&o.stdout), port))
+            .unwrap_or_default()
+    };
+    let started = Instant::now();
+    let mut left = list();
+    while !left.is_empty() && started.elapsed() < ORPHAN_GRACE {
+        std::thread::sleep(Duration::from_millis(200));
+        left = list();
+    }
+    if left.is_empty() {
+        return;
+    }
+    for pid in left {
+        // SAFETY: plain system call on a process of this user
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = Command::new(exe).arg("restore").status();
 }
 
 fn log_path() -> PathBuf {
@@ -69,7 +131,7 @@ fn open_log() -> Option<File> {
         .ok()
 }
 
-fn spawn_engine(exe: &std::path::Path, port: u16) -> std::io::Result<Child> {
+fn spawn_engine(exe: &Path, port: u16) -> std::io::Result<Child> {
     let mut cmd = Command::new(exe);
     cmd.args(["gui", "--no-open", "--quit-with-parent", "--port"])
         .arg(port.to_string())
@@ -141,7 +203,7 @@ fn watch(child: Arc<Mutex<Option<Child>>>, port: u16, proxy: EventLoopProxy<AppE
 }
 
 /// Closes the engine's stdin and waits for it to restore the sound output.
-fn stop_engine(child: &Mutex<Option<Child>>, exe: &std::path::Path) {
+fn stop_engine(child: &Mutex<Option<Child>>, exe: &Path) {
     let Some(mut child) = child.lock().ok().and_then(|mut c| c.take()) else {
         return;
     };
@@ -303,13 +365,24 @@ pub fn run() {
         .build(&window)
         .unwrap_or_else(|e| fail(&format!("cannot show the dashboard: {e}")));
 
-    let child = Arc::new(Mutex::new(match spawn_engine(&exe, port) {
+    let engine = if on_read_only_disk(&exe) {
+        Err(page(
+            "Move Leungo to Applications first",
+            "You opened Leungo from its disk image. It would stop working once \
+             the image is ejected.\n\n\
+             1. Quit Leungo.\n\
+             2. Drag Leungo to Applications.\n\
+             3. Eject the disk image and open Leungo from Applications.",
+        ))
+    } else {
+        clear_orphans(&exe, port);
+        spawn_engine(&exe, port)
+            .map_err(|e| page("Leungo could not start", &format!("{}: {e}", exe.display())))
+    };
+    let child = Arc::new(Mutex::new(match engine {
         Ok(c) => Some(c),
-        Err(e) => {
-            let _ = webview.load_html(&page(
-                "Leungo could not start",
-                &format!("{}: {e}", exe.display()),
-            ));
+        Err(html) => {
+            let _ = webview.load_html(&html);
             None
         }
     }));
@@ -400,13 +473,32 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::engine_path;
+    use super::{engine_path, on_read_only_disk, orphans};
     use std::path::Path;
 
     #[test]
     fn the_bundled_app_never_starts_itself() {
         let app = Path::new("/nowhere/Leungo.app/Contents/MacOS/Leungo");
         assert_eq!(engine_path(app), app.with_file_name("leungo-bin"));
+    }
+
+    #[test]
+    fn only_engines_without_their_app_on_the_same_port_are_orphans() {
+        let engine = "Apps/Leungo.app/Contents/MacOS/leungo-bin gui --no-open --quit-with-parent";
+        let ps = format!(
+            "  10     1 /My {engine} --port 8431\n\
+             \x20 11   900 /My {engine} --port 8431\n\
+             \x20 12     1 /My {engine} --port 84310\n\
+             \x20 13     1 /usr/bin/leungo gui --port 8431\n\
+             \x20 14     1 tail -f leungo.log\n"
+        );
+        assert_eq!(orphans(&ps, 8431), [10]);
+    }
+
+    #[test]
+    fn a_writable_disk_is_not_taken_for_a_disk_image() {
+        assert!(!on_read_only_disk(&std::env::temp_dir()));
+        assert!(!on_read_only_disk(Path::new("/nowhere")));
     }
 
     #[test]

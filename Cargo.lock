@@ -1708,6 +1708,7 @@ name = "leungo-app"
 version = "0.4.2"
 dependencies = [
  "leungo-core",
+ "libc",
  "png",
  "tao",
  "tray-icon",
